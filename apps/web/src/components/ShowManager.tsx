@@ -435,7 +435,7 @@ export function ShowManager({
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-show-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-ink/60 p-4 backdrop-blur-sm"
         >
           <div className="card w-full max-w-sm space-y-4 border-line p-5 shadow-lift animate-rise">
             <div className="flex items-start justify-between gap-3">

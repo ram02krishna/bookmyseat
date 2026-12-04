@@ -290,7 +290,8 @@ export default function MyTicketsPage() {
   const loading = authLoading || (!!user && isLoading);
 
   return (
-    <main className="page max-w-4xl space-y-8 py-8 sm:py-14 pb-safe">
+    <>
+      <main className="page max-w-4xl space-y-8 py-8 sm:py-14 pb-safe">
       <header className="flex flex-wrap items-end justify-between gap-4 no-print">
         <div className="space-y-2">
           <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl md:text-5xl">My tickets</h1>
@@ -367,6 +368,8 @@ export default function MyTicketsPage() {
         </>
       )}
 
+      </main>
+
       {enlarged && (
         <div
           role="dialog"
@@ -400,6 +403,6 @@ export default function MyTicketsPage() {
           </div>
         </div>
       )}
-    </main>
+    </>
   );
 }
