@@ -51,6 +51,242 @@ function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (character) => entities[character]!);
 }
 
+const EMAIL_THEME = {
+  bg: '#f3f5f8',
+  surface: '#ffffff',
+  surfaceSubtle: '#f8fafc',
+  sunken: '#e9edf3',
+  line: '#dfe4ec',
+  lineStrong: '#c9d1dd',
+  ink: '#101622',
+  ink2: '#3e495c',
+  ink3: '#626e82',
+  accent: '#2554d6',
+  accentSoft: '#e2eafc',
+  accentBorder: '#c5d6fa',
+  accentMuted: '#87a1e8',
+  ok: '#168050',
+  okSoft: '#ddf3e7',
+  okBorder: '#b7e4cb',
+  warn: '#a05a05',
+  warnSoft: '#fdf0d6',
+  warnBorder: '#f5d89e',
+} as const;
+
+const FONT_SANS =
+  "'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+const FONT_DISPLAY =
+  "Manrope, 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif";
+const FONT_MONO =
+  "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
+
+const RESPONSIVE_EMAIL_STYLES = `
+  @media only screen and (max-width: 580px) {
+    .email-body {
+      padding: 12px 8px !important;
+    }
+    .email-card {
+      border-radius: 12px !important;
+    }
+    .email-header {
+      padding: 16px !important;
+    }
+    .email-content {
+      padding: 18px 16px !important;
+    }
+    .email-title {
+      font-size: 21px !important;
+    }
+    .ticket-col {
+      display: block !important;
+      width: 100% !important;
+      max-width: 100% !important;
+    }
+    .ticket-qr-col {
+      border-left: none !important;
+      border-top: 1px dashed ${EMAIL_THEME.lineStrong} !important;
+      padding: 14px 16px !important;
+    }
+    .otp-code {
+      font-size: 26px !important;
+      letter-spacing: 5px !important;
+      padding-left: 5px !important;
+    }
+    .cta-btn {
+      display: block !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+      text-align: center !important;
+    }
+    .meta-label {
+      width: 74px !important;
+    }
+  }
+`;
+
+function formatEventDateTimeIST(dateInput: Date): string {
+  return new Date(dateInput).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
+function renderSeatLockLogo(): string {
+  return `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; display: inline-table; vertical-align: middle;">
+      <tr>
+        <td style="padding: 0; vertical-align: middle;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
+            <tr>
+              <td align="center" style="padding: 0; line-height: 0; font-size: 0;">
+                <div style="width: 12px; height: 8px; background-color: ${EMAIL_THEME.accent}; border-radius: 3px 3px 2px 2px; line-height: 8px; mso-line-height-rule: exactly; font-size: 0; overflow: hidden;">&nbsp;</div>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding: 0; line-height: 0; font-size: 0;">
+                <div style="width: 16px; height: 8px; background-color: ${EMAIL_THEME.accentMuted}; border-radius: 3px; line-height: 8px; mso-line-height-rule: exactly; font-size: 0; overflow: hidden;">&nbsp;</div>
+              </td>
+            </tr>
+          </table>
+        </td>
+        <td style="padding-left: 8px; vertical-align: middle; font-family: ${FONT_DISPLAY}; font-size: 19px; font-weight: 800; line-height: 1; letter-spacing: -0.025em; color: ${EMAIL_THEME.ink}; white-space: nowrap;">
+          SeatLock
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+function renderEmailShell(options: {
+  pageTitle: string;
+  maxWidth?: number;
+  badgeText: string;
+  badgeStyle: { bg: string; border: string; text: string };
+  heading: string;
+  subheading?: string;
+  bodyHtml: string;
+  footerHtml: string;
+}): string {
+  const { pageTitle, maxWidth = 580, badgeText, badgeStyle, heading, subheading, bodyHtml, footerHtml } = options;
+
+  return `
+    <!DOCTYPE html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>${escapeHtml(pageTitle)}</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" />
+        <style>${RESPONSIVE_EMAIL_STYLES}</style>
+      </head>
+      <body style="margin: 0; padding: 0; background-color: ${EMAIL_THEME.bg}; font-family: ${FONT_SANS}; color: ${EMAIL_THEME.ink}; -webkit-text-size-adjust: 100%;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; background-color: ${EMAIL_THEME.bg};">
+          <tr>
+            <td align="center" class="email-body" style="padding: 28px 12px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-card" style="max-width: ${maxWidth}px; width: 100%; border-collapse: separate; background-color: ${EMAIL_THEME.surface}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(16, 30, 60, 0.06);">
+                <!-- Light website-matching top bar -->
+                <tr>
+                  <td class="email-header" style="background-color: ${EMAIL_THEME.surface}; padding: 18px 24px; border-bottom: 1px solid ${EMAIL_THEME.line};">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
+                      <tr>
+                        <td valign="middle" align="left">
+                          ${renderSeatLockLogo()}
+                        </td>
+                        <td valign="middle" align="right" style="padding-left: 8px;">
+                          <span style="display: inline-block; background-color: ${badgeStyle.bg}; border: 1px solid ${badgeStyle.border}; color: ${badgeStyle.text}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 4px 10px; border-radius: 9999px; white-space: nowrap;">
+                            ${escapeHtml(badgeText)}
+                          </span>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+
+                <!-- Main content -->
+                <tr>
+                  <td class="email-content" style="padding: 24px;">
+                    <h1 class="email-title" style="margin: 0; font-family: ${FONT_DISPLAY}; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; color: ${EMAIL_THEME.ink};">
+                      ${escapeHtml(heading)}
+                    </h1>
+                    ${
+                      subheading
+                        ? `<p style="margin: 6px 0 0 0; font-size: 14px; line-height: 1.5; color: ${EMAIL_THEME.ink2};">${subheading}</p>`
+                        : ''
+                    }
+
+                    ${bodyHtml}
+
+                    <!-- Footer -->
+                    <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid ${EMAIL_THEME.line}; text-align: center; font-size: 12px; line-height: 1.55; color: ${EMAIL_THEME.ink3};">
+                      ${footerHtml}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  `;
+}
+
+function renderEventSummaryBox(params: {
+  eventTitle: string;
+  formattedDate: string;
+  venueName: string;
+  location?: string | null;
+}): string {
+  const { eventTitle, formattedDate, venueName, location } = params;
+  return `
+    <div style="background-color: ${EMAIL_THEME.surfaceSubtle}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 10px; padding: 16px; margin-top: 18px;">
+      <div style="font-family: ${FONT_DISPLAY}; font-size: 17px; font-weight: 700; color: ${EMAIL_THEME.ink}; letter-spacing: -0.015em; line-height: 1.3; margin-bottom: 10px; word-break: break-word;">
+        ${escapeHtml(eventTitle)}
+      </div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; font-size: 13px; line-height: 1.5;">
+        <tr>
+          <td class="meta-label" valign="top" style="width: 82px; padding: 2px 8px 2px 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: ${EMAIL_THEME.ink3};">
+            When
+          </td>
+          <td valign="top" style="padding: 2px 0; color: ${EMAIL_THEME.ink}; font-weight: 500; word-break: break-word;">
+            ${escapeHtml(formattedDate)}
+          </td>
+        </tr>
+        <tr>
+          <td class="meta-label" valign="top" style="width: 82px; padding: 2px 8px 2px 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: ${EMAIL_THEME.ink3};">
+            Venue
+          </td>
+          <td valign="top" style="padding: 2px 0; color: ${EMAIL_THEME.ink}; font-weight: 600; word-break: break-word;">
+            ${escapeHtml(venueName)}
+          </td>
+        </tr>
+        ${
+          location
+            ? `
+        <tr>
+          <td class="meta-label" valign="top" style="width: 82px; padding: 2px 8px 2px 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: ${EMAIL_THEME.ink3};">
+            Location
+          </td>
+          <td valign="top" style="padding: 2px 0; color: ${EMAIL_THEME.ink2}; word-break: break-word;">
+            ${escapeHtml(location)}
+          </td>
+        </tr>
+        `
+            : ''
+        }
+      </table>
+    </div>
+  `;
+}
+
 export async function sendTicketConfirmationEmail(params: SendTicketsEmailParams) {
   const { toEmail, orderId, eventTitle, startsAt, venueName, location, tickets } = params;
 
@@ -60,180 +296,120 @@ export async function sendTicketConfirmationEmail(params: SendTicketsEmailParams
     config.QR_CODE_API_URL ||
     'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=';
 
-  const formattedDate = new Date(startsAt).toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'Asia/Kolkata',
-  });
+  const formattedDate = formatEventDateTimeIST(startsAt);
 
-  const tierConfig: Record<string, { bg: string; text: string; border: string }> = {
-    VIP: { bg: '#fef3c7', text: '#92400e', border: '#fde68a' },
-    PREMIUM: { bg: '#e6f7f5', text: '#0e6a62', border: '#a7f3d0' },
-    STANDARD: { bg: '#f1f5f9', text: '#334155', border: '#cbd5e1' },
+  const tierColors: Record<string, string> = {
+    VIP: '#b07810',
+    PREMIUM: '#0e8076',
+    STANDARD: '#60708a',
   };
 
   const ticketsHtml = tickets
     .map((t) => {
       const token = t.qrToken || t.ticketId;
-      const tierStyle = tierConfig[t.tier.toUpperCase()] || tierConfig.STANDARD;
+      const tierColor = tierColors[t.tier.toUpperCase()] || tierColors.STANDARD;
       const qrImageUrl = `${qrBaseUrl}${encodeURIComponent(token)}`;
+      const formattedPrice = `₹${(t.priceCents / 100).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
 
       return `
-        <div style="background-color: #ffffff; border: 1px solid #dfe4ec; border-radius: 12px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 2px 4px rgba(16, 22, 34, 0.04);">
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
-            <tr>
-              <td valign="top" style="padding: 16px 18px;">
-                <div style="margin-bottom: 8px;">
-                  <span style="background-color: ${tierStyle.bg}; color: ${tierStyle.text}; border: 1px solid ${tierStyle.border}; font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; letter-spacing: 0.5px; display: inline-block; vertical-align: middle; margin-right: 6px;">
+        <div style="background-color: ${EMAIL_THEME.surface}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 10px; margin-bottom: 12px; overflow: hidden;">
+          <div style="font-size: 0; text-align: center;">
+            <!--[if mso]>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td width="354" valign="middle">
+            <![endif]-->
+            <div class="ticket-col" style="display: inline-block; width: 100%; max-width: 354px; vertical-align: middle; box-sizing: border-box; padding: 16px; text-align: left;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; margin-bottom: 6px;">
+                <tr>
+                  <td align="left" valign="middle" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: ${tierColor};">
                     ${escapeHtml(t.tier)}
-                  </span>
-                  <span style="background-color: #ddf3e7; color: #168050; border: 1px solid #bbf7d0; font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 3px 7px; border-radius: 4px; letter-spacing: 0.5px; display: inline-block; vertical-align: middle;">
-                    ● Valid
-                  </span>
+                  </td>
+                  <td align="right" valign="middle" style="font-size: 12px; font-weight: 600; color: ${EMAIL_THEME.ok}; white-space: nowrap;">
+                    Valid Entry
+                  </td>
+                </tr>
+              </table>
+
+              <div style="font-family: ${FONT_DISPLAY}; font-size: 18px; font-weight: 700; color: ${EMAIL_THEME.ink}; line-height: 1.25; margin-bottom: 3px; word-break: break-word;">
+                ${escapeHtml(t.seatLabel)}
+              </div>
+
+              <div style="font-size: 13px; font-weight: 600; color: ${EMAIL_THEME.ink3}; margin-bottom: 12px;">
+                ${formattedPrice}
+              </div>
+
+              <div style="background-color: ${EMAIL_THEME.bg}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 8px; padding: 8px 10px;">
+                <div style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: ${EMAIL_THEME.ink3}; margin-bottom: 2px;">
+                  Ticket Code
                 </div>
-                <div style="font-size: 18px; font-weight: 800; color: #101622; margin-bottom: 4px; letter-spacing: -0.3px;">
-                  ${escapeHtml(t.seatLabel)}
+                <div style="font-family: ${FONT_MONO}; font-size: 11px; font-weight: 600; color: ${EMAIL_THEME.accent}; line-height: 1.4; word-break: break-all; overflow-wrap: anywhere;">
+                  ${escapeHtml(token)}
                 </div>
-                <div style="font-size: 15px; font-weight: 700; color: #168050; margin-bottom: 12px;">
-                  ₹${(t.priceCents / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-                <div style="background-color: #f8fafc; border: 1px solid #dfe4ec; border-radius: 6px; padding: 7px 10px; font-family: Consolas, 'Liberation Mono', Menlo, Courier, monospace; font-size: 11px; word-break: break-all;">
-                  <span style="color: #626e82; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 2px;">Ticket Token</span>
-                  <span style="color: #2554d6; font-weight: 600;">${escapeHtml(token)}</span>
-                </div>
-              </td>
-              <td width="130" valign="middle" align="center" style="width: 130px; min-width: 130px; background-color: #fafbfc; border-left: 2px dashed #dfe4ec; padding: 14px 10px;">
-                <div style="font-size: 9px; font-weight: 700; color: #626e82; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px; text-align: center;">
-                  Gate Scan Pass
-                </div>
-                <div style="background-color: #ffffff; padding: 6px; border: 1px solid #dfe4ec; border-radius: 8px; box-shadow: 0 1px 3px rgba(16, 22, 34, 0.05); display: inline-block;">
-                  <img
-                    src="${qrImageUrl}"
-                    width="104"
-                    height="104"
-                    alt="Ticket QR Code"
-                    style="display: block; width: 104px; height: 104px; border: 0; outline: none; border-radius: 4px;"
-                  />
-                </div>
-                <div style="font-size: 10px; font-weight: 600; color: #168050; margin-top: 6px; text-align: center;">
-                  Turnstile Ready
-                </div>
-              </td>
-            </tr>
-          </table>
+              </div>
+            </div>
+            <!--[if mso]>
+            </td><td width="168" valign="middle" align="center">
+            <![endif]-->
+            <div class="ticket-col ticket-qr-col" style="display: inline-block; width: 100%; max-width: 168px; vertical-align: middle; box-sizing: border-box; background-color: ${EMAIL_THEME.surfaceSubtle}; border-left: 1px dashed ${EMAIL_THEME.lineStrong}; padding: 16px 12px; text-align: center;">
+              <div style="display: inline-block; background-color: ${EMAIL_THEME.surface}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 8px; padding: 6px;">
+                <img
+                  src="${qrImageUrl}"
+                  width="104"
+                  height="104"
+                  alt="Ticket QR Code"
+                  style="display: block; width: 104px; height: 104px; border: 0; outline: none; border-radius: 4px;"
+                />
+              </div>
+              <div style="font-size: 11px; font-weight: 600; color: ${EMAIL_THEME.ink3}; margin-top: 6px; text-align: center;">
+                Scan at door
+              </div>
+            </div>
+            <!--[if mso]>
+            </td></tr></table>
+            <![endif]-->
+          </div>
         </div>
       `;
     })
     .join('');
 
-  const html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Booking Confirmed - ${escapeHtml(eventTitle)}</title>
-      </head>
-      <body style="margin: 0; padding: 28px 12px; background-color: #f3f5f8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #101622;">
-        <div style="max-width: 580px; margin: 0 auto; background-color: #ffffff; border: 1px solid #dfe4ec; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px -2px rgba(16, 22, 34, 0.08);">
-          
-          <!-- Header Bar with SeatLock dark branding -->
-          <div style="background-color: #0b0e14; padding: 26px 24px; border-bottom: 1px solid #1e2638;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0">
-              <tr>
-                <td valign="middle">
-                  <!-- SeatLock SeatMark Logo Icon -->
-                  <table cellpadding="0" cellspacing="0" border="0" style="display: inline-table; vertical-align: middle; margin-right: 8px;">
-                    <tr>
-                      <td align="center" style="padding-bottom: 2px;">
-                        <div style="width: 14px; height: 5px; background-color: #2554d6; border-radius: 3px;"></div>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td align="center">
-                        <div style="width: 18px; height: 6px; background-color: #2554d6; opacity: 0.6; border-radius: 3px;"></div>
-                      </td>
-                    </tr>
-                  </table>
-                  <span style="font-size: 19px; font-weight: 800; color: #ffffff; letter-spacing: -0.4px; vertical-align: middle;">
-                    SeatLock
-                  </span>
-                </td>
-                <td align="right" valign="middle">
-                  <span style="background-color: rgba(22, 128, 80, 0.18); border: 1px solid rgba(22, 128, 80, 0.4); color: #4ade80; font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 4px 10px; border-radius: 9999px; letter-spacing: 0.5px; display: inline-block;">
-                    ● Verified Booking
-                  </span>
-                </td>
-              </tr>
-            </table>
+  const bodyHtml = `
+    ${renderEventSummaryBox({ eventTitle, formattedDate, venueName, location })}
 
-            <div style="margin-top: 18px; text-align: left;">
-              <h1 style="margin: 0; font-size: 24px; font-weight: 800; color: #ffffff; letter-spacing: -0.5px; line-height: 1.2;">
-                Booking Confirmed!
-              </h1>
-              <p style="margin: 6px 0 0 0; font-size: 13px; color: #94a3b8; font-weight: 500;">
-                Order #${orderId.slice(0, 8).toUpperCase()} &bull; Official Gate Pass Issued
-              </p>
-            </div>
-          </div>
+    <div style="margin-top: 22px;">
+      <div style="margin: 0 0 10px 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: ${EMAIL_THEME.ink3};">
+        Your Tickets (${tickets.length})
+      </div>
+      ${ticketsHtml}
+    </div>
 
-          <div style="padding: 24px 20px; background-color: #ffffff;">
-            <!-- Event Summary Box -->
-            <div style="background-color: #f8fafc; border: 1px solid #dfe4ec; border-radius: 12px; padding: 16px 18px; margin-bottom: 22px;">
-              <h2 style="margin: 0 0 10px 0; font-size: 18px; color: #101622; font-weight: 700; letter-spacing: -0.3px;">
-                ${escapeHtml(eventTitle)}
-              </h2>
-              <div style="font-size: 13px; color: #3e495c; margin-bottom: 6px; line-height: 1.5;">
-                📍 <strong style="color: #101622;">Venue:</strong> ${escapeHtml(venueName)}
-              </div>
-              ${location ? `
-              <div style="font-size: 13px; color: #3e495c; margin-bottom: 6px; line-height: 1.5;">
-                🗺️ <strong style="color: #101622;">Location:</strong> ${escapeHtml(location)}
-              </div>
-              ` : ''}
-              <div style="font-size: 13px; color: #3e495c; line-height: 1.5;">
-                📅 <strong style="color: #101622;">Date:</strong> ${escapeHtml(formattedDate)}
-              </div>
-            </div>
+    <div style="margin-top: 16px; background-color: ${EMAIL_THEME.okSoft}; border: 1px solid ${EMAIL_THEME.okBorder}; border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: ${EMAIL_THEME.ok};">
+      <strong>At the door:</strong> Show the QR code above on your phone. Staff scan it once at entry—no printout needed.
+    </div>
 
-            <!-- Tickets Section -->
-            <div style="margin-bottom: 22px;">
-              <div style="margin: 0 0 12px 0; font-size: 11px; font-weight: 700; color: #626e82; text-transform: uppercase; letter-spacing: 0.8px;">
-                Your Tickets (${tickets.length})
-              </div>
-              ${ticketsHtml}
-            </div>
-
-            <!-- Fast-Track Turnstile Entry Notice -->
-            <div style="background-color: #ddf3e7; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px 14px; margin-bottom: 22px; font-size: 12px; color: #166534; line-height: 1.5;">
-              🎟️ <strong>Admission Notice:</strong> Present the QR code above on your mobile phone at the entrance turnstile for direct entry. No printed ticket is needed.
-            </div>
-
-            <!-- CTA Button in SeatLock Royal Blue -->
-            <div style="text-align: center; margin: 24px 0 12px 0;">
-              <a
-                href="${escapeHtml(viewTicketsUrl)}"
-                style="display: inline-block; background-color: #2554d6; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 13px 32px; border-radius: 8px; box-shadow: 0 4px 12px rgba(37, 84, 214, 0.28);"
-              >
-                View Tickets in Web App &rarr;
-              </a>
-            </div>
-
-            <!-- Footer -->
-            <div style="font-size: 12px; color: #626e82; margin-top: 24px; text-align: center; line-height: 1.5; border-top: 1px solid #dfe4ec; padding-top: 18px;">
-              Have questions or need to manage your booking? Access your tickets online in SeatLock.<br />
-              &copy; SeatLock. Real-time Event Seating &amp; Ticketing.
-            </div>
-          </div>
-        </div>
-      </body>
-    </html>
+    <div style="margin-top: 22px; text-align: center;">
+      <a
+        href="${escapeHtml(viewTicketsUrl)}"
+        class="cta-btn"
+        style="display: inline-block; background-color: ${EMAIL_THEME.accent}; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 11px 24px; border-radius: 8px;"
+      >
+        View my tickets &rarr;
+      </a>
+    </div>
   `;
+
+  const html = renderEmailShell({
+    pageTitle: `Booking Confirmed - ${eventTitle}`,
+    maxWidth: 580,
+    badgeText: 'Confirmed',
+    badgeStyle: { bg: EMAIL_THEME.okSoft, border: EMAIL_THEME.okBorder, text: EMAIL_THEME.ok },
+    heading: "You're booked",
+    subheading: `Order #${escapeHtml(orderId.slice(0, 8).toUpperCase())} &middot; Official gate pass`,
+    bodyHtml,
+    footerHtml: `Need to view or print your passes later? Open <a href="${escapeHtml(viewTicketsUrl)}" style="color: ${EMAIL_THEME.accent}; text-decoration: none; font-weight: 600;">My tickets</a> in SeatLock.<br />&copy; SeatLock &middot; Real-time Event Seating &amp; Ticketing`,
+  });
 
   try {
     if (!resend) {
@@ -279,88 +455,39 @@ export interface SendEmailResult {
 export async function sendOtpEmail(params: SendOtpEmailParams): Promise<SendEmailResult> {
   const { toEmail, otp, purpose } = params;
   const isReset = purpose === 'reset';
-  const title = isReset ? 'Reset Your Password' : 'Verify Your Email';
+  const title = isReset ? 'Reset your password' : 'Verify your email';
   const subtitle = isReset
-    ? 'Use the verification code below to reset your account password.'
-    : 'Use the verification code below to complete your registration.';
+    ? 'Enter this 6-digit code in SeatLock to choose a new password.'
+    : 'Enter this 6-digit code in SeatLock to finish creating your account.';
   const subject = isReset
     ? `Password Reset Code: ${otp}`
     : `Your Verification Code: ${otp}`;
 
-  const html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${title}</title>
-      </head>
-      <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f5f8; color: #101622; margin: 0; padding: 32px 16px;">
-        <div style="max-width: 500px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; border: 1px solid #dfe4ec; overflow: hidden; box-shadow: 0 4px 20px -2px rgba(16, 22, 34, 0.08);">
-          
-          <!-- Header Bar with SeatLock dark branding -->
-          <div style="background-color: #0b0e14; padding: 26px 24px; border-bottom: 1px solid #1e2638;">
-            <table width="100%" cellpadding="0" cellspacing="0" border="0">
-              <tr>
-                <td valign="middle">
-                  <!-- SeatLock SeatMark Logo Icon -->
-                  <table cellpadding="0" cellspacing="0" border="0" style="display: inline-table; vertical-align: middle; margin-right: 8px;">
-                    <tr>
-                      <td align="center" style="padding-bottom: 2px;">
-                        <div style="width: 14px; height: 5px; background-color: #2554d6; border-radius: 3px;"></div>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td align="center">
-                        <div style="width: 18px; height: 6px; background-color: #2554d6; opacity: 0.6; border-radius: 3px;"></div>
-                      </td>
-                    </tr>
-                  </table>
-                  <span style="font-size: 19px; font-weight: 800; color: #ffffff; letter-spacing: -0.4px; vertical-align: middle;">
-                    SeatLock
-                  </span>
-                </td>
-                <td align="right" valign="middle">
-                  <span style="background-color: rgba(37, 84, 214, 0.18); border: 1px solid rgba(37, 84, 214, 0.4); color: #93c5fd; font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 4px 10px; border-radius: 9999px; letter-spacing: 0.5px; display: inline-block;">
-                    Security Verification
-                  </span>
-                </td>
-              </tr>
-            </table>
+  const bodyHtml = `
+    <div style="margin: 22px auto 18px auto; max-width: 280px; background-color: ${EMAIL_THEME.surfaceSubtle}; border: 1.5px dashed ${EMAIL_THEME.accent}; border-radius: 12px; padding: 16px 12px; text-align: center;">
+      <div style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: ${EMAIL_THEME.ink3}; margin-bottom: 6px;">
+        One-time code
+      </div>
+      <div class="otp-code" style="font-family: ${FONT_MONO}; font-size: 32px; font-weight: 800; letter-spacing: 6px; padding-left: 6px; color: ${EMAIL_THEME.accent}; line-height: 1.2; white-space: nowrap;">
+        ${escapeHtml(otp)}
+      </div>
+    </div>
 
-            <div style="margin-top: 18px; text-align: left;">
-              <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #ffffff; letter-spacing: -0.5px;">
-                ${title}
-              </h1>
-            </div>
-          </div>
-
-          <div style="padding: 28px 24px; text-align: center; background-color: #ffffff;">
-            <p style="margin: 0 0 20px 0; font-size: 14px; color: #3e495c; line-height: 1.5;">
-              ${subtitle}
-            </p>
-
-            <!-- OTP Code Badge in SeatLock Royal Blue -->
-            <div style="margin: 16px 0 22px 0; padding: 16px 28px; background-color: #f8fafc; border: 2px dashed #2554d6; border-radius: 12px; display: inline-block;">
-              <span style="font-family: Consolas, 'Liberation Mono', Menlo, Courier, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #2554d6;">
-                ${otp}
-              </span>
-            </div>
-
-            <p style="margin: 0; font-size: 13px; color: #626e82;">
-              This code will expire in <strong style="color: #101622;">10 minutes</strong>.
-            </p>
-
-            <div style="font-size: 12px; color: #626e82; margin-top: 26px; text-align: center; line-height: 1.5; border-top: 1px solid #dfe4ec; padding-top: 16px;">
-              If you did not request this verification code, please ignore this email.<br />
-              Never share this one-time code with anyone.<br />
-              &copy; SeatLock. All rights reserved.
-            </div>
-          </div>
-        </div>
-      </body>
-    </html>
+    <p style="margin: 0; font-size: 13px; line-height: 1.5; color: ${EMAIL_THEME.ink2}; text-align: center;">
+      This code expires in <strong style="color: ${EMAIL_THEME.ink};">10 minutes</strong>.
+    </p>
   `;
+
+  const html = renderEmailShell({
+    pageTitle: title,
+    maxWidth: 500,
+    badgeText: 'Verification',
+    badgeStyle: { bg: EMAIL_THEME.accentSoft, border: EMAIL_THEME.accentBorder, text: EMAIL_THEME.accent },
+    heading: title,
+    subheading: escapeHtml(subtitle),
+    bodyHtml,
+    footerHtml: `If you didn’t request this code, you can safely ignore this email.<br />Never share this code with anyone.<br />&copy; SeatLock &middot; All rights reserved`,
+  });
 
   // OTPs are credentials; never write them to production logs. Local development can log them
   // because the API also deliberately exposes devOtp to the developer-only frontend flow.
@@ -424,41 +551,46 @@ export interface SendEventUpdatedEmailParams {
 export async function sendEventUpdatedEmail(params: SendEventUpdatedEmailParams) {
   const { toEmail, eventTitle, startsAt, venueName, location, changes } = params;
   const viewTicketsUrl = ticketsUrl();
-  const formattedDate = new Date(startsAt).toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'Asia/Kolkata',
-  });
+  const formattedDate = formatEventDateTimeIST(startsAt);
 
-  const html = `
-    <!DOCTYPE html>
-    <html>
-      <body style="font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background-color: #f3f5f8; color: #101622; margin: 0; padding: 32px 16px;">
-        <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #dfe4ec; padding: 28px 24px;">
-          <h1 style="margin: 0 0 6px 0; font-size: 20px;">Event details updated</h1>
-          <p style="margin: 0 0 18px 0; font-size: 14px; color: #3e495c;">
-            The organizer changed details of <strong>${escapeHtml(eventTitle)}</strong>. Your tickets and seats are unchanged and remain valid.
-          </p>
-          <ul style="margin: 0 0 18px 18px; padding: 0; font-size: 14px; color: #101622;">
-            ${changes.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
-          </ul>
-          <div style="background: #f8fafc; border: 1px solid #dfe4ec; border-radius: 12px; padding: 14px 16px; font-size: 14px;">
-            <div><strong>When:</strong> ${escapeHtml(formattedDate)}</div>
-            <div><strong>Venue:</strong> ${escapeHtml(venueName)}</div>
-            ${location ? `<div><strong>Location:</strong> ${escapeHtml(location)}</div>` : ''}
-          </div>
-          <p style="margin: 20px 0 0 0;">
-            <a href="${escapeHtml(viewTicketsUrl)}" style="display: inline-block; background: #2554d6; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none; padding: 12px 28px; border-radius: 8px;">View my tickets</a>
-          </p>
+  const changesHtml = changes.length
+    ? `
+      <div style="margin-top: 18px; background-color: ${EMAIL_THEME.warnSoft}; border: 1px solid ${EMAIL_THEME.warnBorder}; border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: ${EMAIL_THEME.warn};">
+        <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px;">
+          What changed
         </div>
-      </body>
-    </html>
+        <ul style="margin: 0; padding-left: 18px;">
+          ${changes.map((c) => `<li style="margin: 2px 0; word-break: break-word;">${escapeHtml(c)}</li>`).join('')}
+        </ul>
+      </div>
+    `
+    : '';
+
+  const bodyHtml = `
+    ${changesHtml}
+    ${renderEventSummaryBox({ eventTitle, formattedDate, venueName, location })}
+
+    <div style="margin-top: 22px; text-align: center;">
+      <a
+        href="${escapeHtml(viewTicketsUrl)}"
+        class="cta-btn"
+        style="display: inline-block; background-color: ${EMAIL_THEME.accent}; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 11px 24px; border-radius: 8px;"
+      >
+        View my tickets &rarr;
+      </a>
+    </div>
   `;
+
+  const html = renderEmailShell({
+    pageTitle: `Event Updated - ${eventTitle}`,
+    maxWidth: 540,
+    badgeText: 'Event Update',
+    badgeStyle: { bg: EMAIL_THEME.warnSoft, border: EMAIL_THEME.warnBorder, text: EMAIL_THEME.warn },
+    heading: 'Event details updated',
+    subheading: `The organizer updated <strong>${escapeHtml(eventTitle)}</strong>. Your seats and QR passes remain valid.`,
+    bodyHtml,
+    footerHtml: `Questions about your seats? Review your passes in <a href="${escapeHtml(viewTicketsUrl)}" style="color: ${EMAIL_THEME.accent}; text-decoration: none; font-weight: 600;">My tickets</a>.<br />&copy; SeatLock &middot; Real-time Event Seating &amp; Ticketing`,
+  });
 
   try {
     if (!resend) {
