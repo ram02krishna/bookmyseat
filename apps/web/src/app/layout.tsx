@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Providers } from '@/components/providers';
 import { Navbar } from '@/components/navbar';
+import { Footer } from '@/components/footer';
 import { BackendBanner } from '@/components/backend-banner';
 
 export const metadata: Metadata = {
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Navbar />
           <BackendBanner />
           <div className="flex-1">{children}</div>
+          <Footer />
         </Providers>
       </body>
     </html>
