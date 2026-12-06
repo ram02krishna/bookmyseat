@@ -86,9 +86,7 @@ export default function StaffScannerPage() {
     const token = raw.trim();
     if (!token) return;
 
-    // Cameras report the same code many times a second, so ignore camera repeats for a few
-    // seconds. Typed codes are deliberate: always check them and show a result, otherwise a
-    // retry after a failed attempt would silently do nothing.
+    // Dedupe repeated camera reads for 4s, but always check manual entries.
     const now = Date.now();
     if (source === 'camera' && lastScan.current && lastScan.current.token === token && now - lastScan.current.at < 4000) {
       return;

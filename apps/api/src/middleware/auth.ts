@@ -34,7 +34,6 @@ export function attachUser(req: Request, _res: Response, next: NextFunction) {
     const decoded = jwt.verify(token, config.JWT_SECRET) as TokenPayload;
     req.user = decoded;
   } catch {
-    // Invalid or expired token, leave req.user undefined
   }
 
   next();
@@ -78,8 +77,7 @@ export function requireRole(allowedRoles: Role[]) {
       return next(new AppError(401, 'Authentication required'));
     }
 
-    // requireAuth has already verified the user and refreshed the role from the database
-    // (the role inside the JWT can be stale), so there is nothing left to look up.
+    // requireAuth already refreshed req.user.role from the DB (JWT role may be stale).
     if (!allowedRoles.includes(req.user.role)) {
       return next(new AppError(403, 'Permission denied'));
     }

@@ -157,14 +157,12 @@ export default function EventAnalyticsPage({ params }: { params: Promise<{ id: s
         {stat('Checked in', <>{checkIn.checkedInCount}<span className="ml-1 text-sm sm:text-base font-normal text-ink-3">/ {checkIn.totalTickets}</span></>, `${checkIn.checkInRate}% entered`, checkIn.checkInRate)}
       </div>
 
-      {/* Show timings only exist for cinema events */}
       {event.venueType === 'THEATER_DOLBY' && (
         <ShowManager mode="live" eventId={event.id} shows={data.shows || []} onUpdated={() => refetch()} />
       )}
 
       <section className="space-y-3" aria-labelledby="tiers-h">
         <h2 id="tiers-h" className="font-display text-xl sm:text-2xl font-semibold">By section</h2>
-        {/* Mobile cards for tiers */}
         <div className="card divide-y divide-line sm:hidden">
           {tiers.map((t) => (
             <div key={t.tier} className="p-3.5 space-y-2">
@@ -189,7 +187,6 @@ export default function EventAnalyticsPage({ params }: { params: Promise<{ id: s
           ))}
         </div>
 
-        {/* Desktop table */}
         <div className="card overflow-x-auto hidden sm:block">
           <table className="w-full min-w-[560px] text-left text-sm">
             <thead className="border-b border-line text-xs text-ink-3">

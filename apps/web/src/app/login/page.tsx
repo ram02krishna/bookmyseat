@@ -101,7 +101,6 @@ function LoginForm() {
   const [countdown, setCountdown] = useState(0);
   const [devOtp, setDevOtp] = useState<string | null>(null);
 
-  // Already signed in? Nothing to do here.
   const { data: me } = useQuery({
     queryKey: ['auth', 'me'],
     queryFn: () => apiFetch('/api/auth/me'),
@@ -130,7 +129,6 @@ function LoginForm() {
     if (payload?.user) {
       queryClient.setQueryData(['auth', 'me'], { user: payload.user });
     }
-    // Invalidate auth and tickets so components update with fresh session
     queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     queryClient.invalidateQueries({ queryKey: ['my-tickets'] });
     router.replace(redirectTo);
@@ -268,9 +266,8 @@ function LoginForm() {
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => switchMode(m)}
-                className={`rounded-md py-2.5 text-sm font-semibold transition min-h-[42px] ${
-                  mode === m ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink'
-                }`}
+                className={`rounded-md py-2.5 text-sm font-semibold transition min-h-[42px] ${mode === m ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink'
+                  }`}
               >
                 {m === 'login' ? 'Sign in' : 'Sign up'}
               </button>

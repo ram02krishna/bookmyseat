@@ -36,7 +36,7 @@ ordersRouter.post(
   }
 );
 
-// Bounded so a long-running process can't accumulate one entry per ticket ever viewed
+// Bounded cache so long-running processes don't accumulate every QR ever viewed.
 const QR_CACHE_MAX = 500;
 const qrCache = new Map<string, string>();
 

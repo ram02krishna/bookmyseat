@@ -36,7 +36,7 @@ function generateOtp(): string {
 
 const MAX_OTP_ATTEMPTS = 5;
 
-// Use this hash to keep login timing consistent when an email address is unknown.
+// Constant-time dummy hash to keep login timing consistent for unknown emails.
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
 
 function codesMatch(a: string, b: string): boolean {
@@ -45,10 +45,7 @@ function codesMatch(a: string, b: string): boolean {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-/**
- * Count incorrect guesses and discard the code after MAX_OTP_ATTEMPTS.
- * This limits how many times a six-digit code can be guessed before it expires.
- */
+/** Discard the OTP after MAX_OTP_ATTEMPTS failed guesses. */
 async function registerFailedAttempt(codeKey: string): Promise<void> {
   const attemptsKey = `${codeKey}:attempts`;
   const attempts = await redisConnection.incr(attemptsKey);
@@ -60,7 +57,7 @@ async function registerFailedAttempt(codeKey: string): Promise<void> {
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
 const codeSendLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, message: 'Too many codes requested. Try again in a few minutes.' });
-// Reads (/me) and logout are called constantly by the UI; only throttle the credential-handling routes
+// Only throttle credential routes; /me and /logout are polled by the UI.
 authRouter.use((req, res, next) =>
   req.method === 'GET' || req.path === '/logout' ? next() : authLimiter(req, res, next),
 );
@@ -83,7 +80,6 @@ authRouter.post(
       const passwordHash = await bcrypt.hash(password, 10);
       const otp = generateOtp();
 
-      // Store in Redis with 10 minute expiry (600s)
       await redisConnection.setex(
         `reg_otp:${email}`,
         600,
@@ -322,7 +318,6 @@ authRouter.post(
 
       const user = await prisma.user.findUnique({ where: { email } });
       if (!user) {
-        // Spend the same time as a real check so response timing doesn't reveal which emails exist
         await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
         return next(new AppError(401, 'Invalid email or password'));
       }

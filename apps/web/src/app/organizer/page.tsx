@@ -635,7 +635,6 @@ export default function OrganizerDashboardPage() {
           <p className="card p-6 sm:p-8 text-center text-sm text-ink-3">Orders will appear here as they come in.</p>
         ) : (
           <>
-            {/* Mobile order cards */}
             <div className="card divide-y divide-line sm:hidden">
               {data!.recentOrders.map((o) => (
                 <div key={o.id} className="p-3.5 space-y-1.5">
@@ -654,7 +653,6 @@ export default function OrganizerDashboardPage() {
               ))}
             </div>
 
-            {/* Desktop table */}
             <div className="card overflow-x-auto hidden sm:block">
               <table className="w-full min-w-[560px] text-left text-sm">
                 <thead className="border-b border-line text-xs text-ink-3">

@@ -137,7 +137,6 @@ export default function EventSeatMapPage({ params }: EventPageProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [trailerOpen]);
 
-  // Sync activeShowId from response if server assigned default show
   useEffect(() => {
     if (data?.showId && !activeShowId) {
       setActiveShowId(data.showId);
@@ -145,7 +144,7 @@ export default function EventSeatMapPage({ params }: EventPageProps) {
     }
   }, [data?.showId, data?.show?.startsAt, activeShowId, setShowId]);
 
-  // Mirror the server's view of *our* holds into the cart (covers reloads and other tabs)
+  // Sync active server holds into the cart across reloads and tabs.
   useEffect(() => {
     if (!data?.seats || isFetching) return;
 
@@ -172,7 +171,7 @@ export default function EventSeatMapPage({ params }: EventPageProps) {
         data.show?.startsAt,
       );
     } else if (cartEventId === eventId && heldSeatIds.length > 0 && (!cartShowId || cartShowId === activeShowId)) {
-      // We think we hold seats but the server disagrees (expired, or released elsewhere)
+      // Clear stale local hold if the server no longer has it.
       clearHold();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -297,7 +296,6 @@ export default function EventSeatMapPage({ params }: EventPageProps) {
         </div>
       </header>
 
-      {/* BookMyShow Cinema Show Selector */}
       {hasMultipleShows && (
         <CinemaShowSelector
           shows={shows}

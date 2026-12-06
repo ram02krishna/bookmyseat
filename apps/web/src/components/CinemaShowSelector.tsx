@@ -49,7 +49,6 @@ export function CinemaShowSelector({
   selectedShowId,
   onSelectShow,
 }: CinemaShowSelectorProps) {
-  // Group shows by date and guarantee strict ascending chronological sort
   const { dateKeys, showsByDate } = useMemo(() => {
     const map = new Map<string, ShowWithStats[]>();
     // Sorted up front, so the shows within every date are in order too (morning to night)
@@ -65,7 +64,6 @@ export function CinemaShowSelector({
     return { dateKeys: keys, showsByDate: map };
   }, [shows]);
 
-  // Initial selected date
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     if (selectedShowId) {
       const match = shows.find((s) => s.id === selectedShowId);
@@ -74,7 +72,6 @@ export function CinemaShowSelector({
     return dateKeys[0] || '';
   });
 
-  // Keep selected date in sync if selectedShowId changes externally
   useEffect(() => {
     if (selectedShowId) {
       const match = shows.find((s) => s.id === selectedShowId);
@@ -85,14 +82,12 @@ export function CinemaShowSelector({
     }
   }, [selectedShowId, shows]);
 
-  // If selectedDate is not in dateKeys (e.g. after show deletions), fallback to earliest date
   useEffect(() => {
     if (dateKeys.length > 0 && !dateKeys.includes(selectedDate)) {
       setSelectedDate(dateKeys[0]!);
     }
   }, [dateKeys, selectedDate]);
 
-  // Current shows for the selected date, strictly sorted chronologically by time
   const currentShows = useMemo(() => {
     const list = showsByDate.get(selectedDate) || [];
     return [...list].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
@@ -114,7 +109,6 @@ export function CinemaShowSelector({
         </span>
       </div>
 
-      {/* Date Selection Bar */}
       <div className="space-y-1.5">
         <p className="eyebrow">Select date</p>
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
@@ -159,7 +153,6 @@ export function CinemaShowSelector({
         </div>
       </div>
 
-      {/* Available Showtimes for Selected Date */}
       <div className="space-y-2 pt-2 border-t border-line/70">
         <div className="flex items-center justify-between">
           <p className="eyebrow">

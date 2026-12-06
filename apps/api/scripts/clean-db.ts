@@ -40,7 +40,7 @@ async function main() {
   // 5. Clear Redis locks and queues
   const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
   const redis = new Redis(redisUrl, { maxRetriesPerRequest: 1, connectTimeout: 3000, retryStrategy: () => null });
-  redis.on('error', () => {});
+  redis.on('error', () => { });
   try {
     await redis.flushall();
     console.log('Flushed Redis cache and queues');

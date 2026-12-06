@@ -9,8 +9,7 @@ export function isOriginAllowed(origin: string | undefined): boolean {
     .map((o) => o.trim().replace(/\/$/, ''))
     .filter(Boolean);
 
-  // This API uses credentialed cookies, so never reflect arbitrary origins from a wildcard.
-  // Even in development, exact localhost/LAN origins are handled explicitly below.
+  // Never reflect arbitrary wildcard origins because this API uses credentialed cookies.
   if (allowedOrigins.includes(origin)) {
     return true;
   }
@@ -25,8 +24,7 @@ export function isOriginAllowed(origin: string | undefined): boolean {
     return true;
   }
 
-  // Preview deployments must be added as exact trusted origins in CLIENT_URL.
-  // Allowing every *.vercel.app site would reflect arbitrary origins with session cookies.
+  // Preview deployments must be listed explicitly in CLIENT_URL rather than allowing *.vercel.app.
 
   return false;
 }

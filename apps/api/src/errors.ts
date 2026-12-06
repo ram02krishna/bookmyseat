@@ -28,7 +28,7 @@ export function errorHandler(
     return res.status(err.statusCode).json({ ...(err.details ?? {}), error: err.message });
   }
 
-  // Malformed JSON / oversized bodies are the client's fault (body-parser sets status + type)
+  // Surface body-parser JSON/size errors as 4xx client errors
   const parserError = err as Error & { status?: number; type?: string };
   if (parserError.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Invalid JSON in request body' });
@@ -37,7 +37,6 @@ export function errorHandler(
     return res.status(413).json({ error: 'Request body too large' });
   }
 
-  // Requests from an origin that is not on the allow-list
   if (err.message.startsWith('Origin ') && err.message.endsWith('not allowed by CORS')) {
     return res.status(403).json({ error: 'Origin not allowed' });
   }

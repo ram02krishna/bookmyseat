@@ -44,8 +44,7 @@ function CheckoutContent() {
   const [error, setError] = useState<string | null>(null);
   const [lapsed, setLapsed] = useState(false);
 
-  // One key per attempt. It only changes after the server has definitively rejected the request,
-  // so a retry after a dropped connection can never create a second order.
+  // Keep the same key across retries; only rotate after a definite 4xx rejection.
   const idempotencyKey = useRef(safeUUID());
 
   const { data: authData, isLoading: authLoading } = useQuery({
@@ -63,14 +62,13 @@ function CheckoutContent() {
     staleTime: 5000,
   });
 
-  // The server is the authority on what we hold. Sync it into the cart so reloads and other devices work.
+  // Sync server holds into the cart so reloads and other devices work.
   useEffect(() => {
     if (!eventId || !seatData?.seats) return;
     const hold = deriveMyHold(seatData.seats);
     if (hold) restoreHold(eventId, hold.seats, hold.expiresAt, showId, seatData?.show?.startsAt);
   }, [seatData, eventId, showId, restoreHold]);
 
-  // Only trust the cart if it belongs to this event
   const cartMatches = !!eventId && cartEventId === eventId;
   const seats = cartMatches ? selectedSeats : [];
   const expiresAt = cartMatches ? holdExpiresAt : null;
@@ -108,15 +106,12 @@ function CheckoutContent() {
       router.push('/my-tickets?confirmed=1');
     } catch (err: any) {
       if (err instanceof ApiError) {
-        // Only rotate the key after a definite client-side rejection. A 5xx can happen after
-        // the order commits (for example, if QR generation fails), so retry it with the same
-        // key and let the server return the already-confirmed order instead of duplicating work.
+        // Only rotate on 4xx client rejections; 5xx may have already committed server-side.
         if (err.status >= 400 && err.status < 500 && err.status !== 401) {
           idempotencyKey.current = safeUUID();
         }
         setError(err.message);
       } else {
-        // Network trouble: keep the key so retrying is safe
         setError("We couldn't reach the server. Check your connection and try again.");
       }
     } finally {
@@ -178,9 +173,8 @@ function CheckoutContent() {
           <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl md:text-4xl">Review your booking</h1>
           {remaining !== null && (
             <span
-              className={`inline-flex self-start sm:self-auto items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-semibold tabular-nums ${
-                urgent ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn'
-              }`}
+              className={`inline-flex self-start sm:self-auto items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] font-semibold tabular-nums ${urgent ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn'
+                }`}
               role="timer"
             >
               <Clock className="h-3.5 w-3.5" />

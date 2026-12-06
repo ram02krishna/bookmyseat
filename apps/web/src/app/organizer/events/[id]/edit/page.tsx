@@ -96,8 +96,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     PREMIUM: '',
     STANDARD: '',
   });
-  // The form is filled from the server once, and again only on request (after a save or "Reload
-  // latest"). Show changes also bump the event's updatedAt, and must not wipe unsaved edits.
+  // Populate from server once so show edits (which bump updatedAt) don't wipe unsaved form changes.
   const [formReady, setFormReady] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -552,7 +551,6 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
         )}
       </form>
 
-      {/* Danger Zone: Event Deletion */}
       <section className="card space-y-3 border-danger/30 bg-danger-soft/40 p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>

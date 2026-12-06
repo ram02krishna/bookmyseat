@@ -2,8 +2,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-// Load the repository-root .env no matter where the process is started from (dotenv never
-// overrides variables that are already set, so real environment variables always win).
+// Load repo-root .env regardless of cwd; existing env vars take precedence.
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 dotenv.config();

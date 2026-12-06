@@ -3,12 +3,11 @@ import { redisConnection } from '../redis';
 import { logger } from '../logger';
 
 export interface HoldExpiryData {
-  eventId: string;    // Event containing the held seats
-  seatIds: string[];  // Seats whose hold is expiring
-  userId: string;     // User who placed the hold
+  eventId: string;
+  seatIds: string[];
+  userId: string;
 }
 
-// Create the BullMQ queue connected to Redis
 export const holdExpiryQueue = new Queue<HoldExpiryData>('hold-expiry-queue', {
   connection: redisConnection,
   defaultJobOptions: {
@@ -17,7 +16,6 @@ export const holdExpiryQueue = new Queue<HoldExpiryData>('hold-expiry-queue', {
   },
 });
 
-// Schedule the delayed job
 export async function scheduleHoldExpiry(data: HoldExpiryData, delayMs: number) {
   try {
     const job = await holdExpiryQueue.add('expire-seats', data, {

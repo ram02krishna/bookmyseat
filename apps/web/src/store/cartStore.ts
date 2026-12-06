@@ -41,14 +41,12 @@ export const useCartStore = create<CartState>()(
       setEventId: (eventId) => {
         const { eventId: currentEventId, heldSeatIds, holdExpiresAt } = get();
 
-        // The cart only ever describes the event being viewed. Switching events drops the local
-        // selection; any server-side hold stays put and is restored from the API when relevant.
+        // Cart is scoped to the active event; server holds remain persisted and restore on load.
         if (currentEventId !== eventId) {
           set({ eventId, showId: null, showStartsAt: null, selectedSeats: [], heldSeatIds: [], holdExpiresAt: null });
           return;
         }
 
-        // Same event: drop a hold that has already lapsed
         if (heldSeatIds.length > 0 && holdExpiresAt && new Date(holdExpiresAt) <= new Date()) {
           set({ selectedSeats: [], heldSeatIds: [], holdExpiresAt: null });
         }

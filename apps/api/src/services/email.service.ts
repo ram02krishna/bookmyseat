@@ -192,7 +192,6 @@ function renderEmailShell(options: {
           <tr>
             <td align="center" class="email-body" style="padding: 28px 12px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-card" style="max-width: ${maxWidth}px; width: 100%; border-collapse: separate; background-color: ${EMAIL_THEME.surface}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(16, 30, 60, 0.06);">
-                <!-- Light website-matching top bar -->
                 <tr>
                   <td class="email-header" style="background-color: ${EMAIL_THEME.surface}; padding: 18px 24px; border-bottom: 1px solid ${EMAIL_THEME.line};">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
@@ -210,21 +209,18 @@ function renderEmailShell(options: {
                   </td>
                 </tr>
 
-                <!-- Main content -->
                 <tr>
                   <td class="email-content" style="padding: 24px;">
                     <h1 class="email-title" style="margin: 0; font-family: ${FONT_DISPLAY}; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; color: ${EMAIL_THEME.ink};">
                       ${escapeHtml(heading)}
                     </h1>
-                    ${
-                      subheading
-                        ? `<p style="margin: 6px 0 0 0; font-size: 14px; line-height: 1.5; color: ${EMAIL_THEME.ink2};">${subheading}</p>`
-                        : ''
-                    }
+                    ${subheading
+      ? `<p style="margin: 6px 0 0 0; font-size: 14px; line-height: 1.5; color: ${EMAIL_THEME.ink2};">${subheading}</p>`
+      : ''
+    }
 
                     ${bodyHtml}
 
-                    <!-- Footer -->
                     <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid ${EMAIL_THEME.line}; text-align: center; font-size: 12px; line-height: 1.55; color: ${EMAIL_THEME.ink3};">
                       ${footerHtml}
                     </div>
@@ -268,9 +264,8 @@ function renderEventSummaryBox(params: {
             ${escapeHtml(venueName)}
           </td>
         </tr>
-        ${
-          location
-            ? `
+        ${location
+      ? `
         <tr>
           <td class="meta-label" valign="top" style="width: 82px; padding: 2px 8px 2px 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: ${EMAIL_THEME.ink3};">
             Location
@@ -280,8 +275,8 @@ function renderEventSummaryBox(params: {
           </td>
         </tr>
         `
-            : ''
-        }
+      : ''
+    }
       </table>
     </div>
   `;
@@ -421,8 +416,7 @@ export async function sendTicketConfirmationEmail(params: SendTicketsEmailParams
     const recipient = overrideEmail || (toEmail.endsWith('@example.com') ? 'delivered@resend.dev' : toEmail);
     const fromEmail = ticketsSender();
 
-    // Notice: No file attachments are passed so that email clients (e.g. Gmail) don't display
-    // attachment download bars or scan notices, and the QR code renders cleanly inline via URL.
+    // Omit attachments so email clients render the QR inline via URL without download bars.
     const result = await resend.emails.send({
       from: fromEmail,
       to: recipient,
@@ -489,8 +483,7 @@ export async function sendOtpEmail(params: SendOtpEmailParams): Promise<SendEmai
     footerHtml: `If you didn’t request this code, you can safely ignore this email.<br />Never share this code with anyone.<br />&copy; SeatLock &middot; All rights reserved`,
   });
 
-  // OTPs are credentials; never write them to production logs. Local development can log them
-  // because the API also deliberately exposes devOtp to the developer-only frontend flow.
+  // Never log OTPs in production; dev logs mirror the devOtp field returned to the local UI.
   if (config.NODE_ENV !== 'production') {
     logger.info(`[Auth OTP] Verification code for ${toEmail} (${purpose}): ${otp}`);
   }

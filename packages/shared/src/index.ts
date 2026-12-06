@@ -8,7 +8,6 @@ export interface HealthResponse {
   redis?: string;
 }
 
-// Auth schemas
 export const CreateStaffSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
@@ -54,8 +53,6 @@ export const VenueTypeEnum = z.enum([
 ]);
 export type VenueType = z.infer<typeof VenueTypeEnum>;
 
-// Organizer / Event schemas
-// ---- Event capacity / seating limits -------------------------------------------------------
 export const MAX_SEATS_PER_EVENT = 2000;
 export const MAX_SEATS_PER_ROW = 50;
 export const PRICING_TIERS = ['VIP', 'PREMIUM', 'STANDARD'] as const;
@@ -104,7 +101,7 @@ const nullableTextSchema = (max: number, label: string) =>
     z.null(),
   ]);
 
-/** Cinema events are the only ones that have several independently-priced show timings. */
+/** Cinema events are the only ones with independent show timings. */
 export const CINEMA_VENUE_TYPE = 'THEATER_DOLBY' as const;
 export const isCinemaVenueType = (type: string | null | undefined): boolean => type === CINEMA_VENUE_TYPE;
 
@@ -118,7 +115,7 @@ export const UpdateShowSchema = z
   .object({
     startsAt: z.string().datetime('Must be a valid ISO datetime string').optional(),
     pricing: PricingSchema.optional(),
-    /** Must be true to move a show that already has tickets sold; ticket holders are emailed. */
+    /** Must be true to move a show with sold tickets (emails ticket holders). */
     confirm: z.boolean().optional(),
   })
   .refine((v) => v.startsAt !== undefined || v.pricing !== undefined, {
@@ -133,10 +130,7 @@ export const CreateEventSchema = z
     category: z.string().trim().max(50).optional(),
     title: z.string().trim().min(2, 'Event title is required').max(150, 'Title must be at most 150 characters'),
     description: z.string().trim().max(5000, 'Description must be at most 5000 characters').optional(),
-    /**
-     * Required for every venue type except cinema. A cinema's date and time come from its show
-     * timings (the event start is simply the earliest show), so cinema clients send `shows` only.
-     */
+    /** Required for non-cinema venues; cinemas derive startsAt from their earliest show. */
     startsAt: z.string().datetime('Must be a valid ISO datetime string').optional(),
     location: nullableTextSchema(300, 'Location').optional(),
     imageUrl: nullableHttpUrlSchema('Image').optional(),
@@ -219,15 +213,14 @@ export const UpdateEventSchema = z
     trailerUrl: nullableHttpUrlSchema('Trailer').optional(),
     pricing: PricingSchema.optional(),
     totalSeats: seatCountSchema.optional(),
-    /** `updatedAt` the editor last saw; protects against overwriting someone else's newer edit. */
+    /** Optimistic lock timestamp to prevent overwriting concurrent edits. */
     expectedUpdatedAt: z.string().datetime().optional(),
-    /** Must be true to save changes that affect customers who already hold tickets. */
+    /** Must be true to save changes affecting existing ticket holders. */
     confirm: z.boolean().optional(),
   })
   .strict();
 export type UpdateEventInput = z.infer<typeof UpdateEventSchema>;
 
-// Seat hold schemas
 export const HoldSeatsSchema = z.object({
   seatIds: z.array(z.string().uuid('Invalid seat ID')).min(1, 'Select at least one seat').max(6, 'Maximum 6 seats per hold'),
   showId: z.string().uuid('Invalid show ID').optional(),
@@ -240,7 +233,6 @@ export const ReleaseSeatsSchema = z.object({
 });
 export type ReleaseSeatsInput = z.infer<typeof ReleaseSeatsSchema>;
 
-// Order confirmation schema
 export const ConfirmOrderSchema = z.object({
   eventId: z.string().uuid('Invalid event ID'),
   seatIds: z.array(z.string().uuid('Invalid seat ID')).min(1, 'Select at least one seat').max(6),
@@ -249,7 +241,6 @@ export const ConfirmOrderSchema = z.object({
 });
 export type ConfirmOrderInput = z.infer<typeof ConfirmOrderSchema>;
 
-// Check-in schema
 export const CheckInSchema = z.object({
   qrToken: z.string().min(1, 'Token or Ticket ID is required'),
 });

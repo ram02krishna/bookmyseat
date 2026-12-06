@@ -25,7 +25,6 @@ organizerRouter.post(
     try {
       const { event, seatsCount, seatsPerRow, tierCounts } = await createEvent(req.body, req.user!.userId);
 
-      // Invalidate public events cache in Redis so new event appears instantly
       redisConnection.del('cache:events:published').catch(() => null);
 
       res.status(201).json({ event, seatsCount, seatsPerRow, tierCounts });
@@ -189,8 +188,7 @@ organizerRouter.get('/stats', async (req: Request, res: Response, next: NextFunc
     });
     const ownedIds = events.map((e) => e.id);
 
-    // Aggregate in SQL instead of loading every seat of every event.
-    // Lapsed-but-unswept holds are open seats, not held ones.
+    // Aggregate in SQL; expired holds count as open seats.
     const seatStats = await prisma.$queryRaw<
       Array<{ eventId: string; total: bigint; sold: bigint; held: bigint; revenue: bigint | null }>
     >`
@@ -437,7 +435,7 @@ organizerRouter.post(
   validateBody(CreateStaffSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      // Login looks accounts up by lowercased email, so store it that way or the account can never sign in
+      // Login looks up accounts by lowercased email.
       const email = String(req.body.email).trim().toLowerCase();
       const { password } = req.body;
 

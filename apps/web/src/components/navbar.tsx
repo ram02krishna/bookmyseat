@@ -108,7 +108,6 @@ export function Navbar() {
                 <span className="max-w-[180px] truncate text-ink-2">{user.email}</span>
                 {roleLabel && <span className="tag">{roleLabel}</span>}
               </div>
-              {/* Mobile indicator for logged-in user */}
               <div className="flex items-center gap-1 sm:hidden">
                 <span className="max-w-[85px] truncate text-[11px] font-medium text-ink-3">
                   {user.email.split('@')[0]}
@@ -139,7 +138,6 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Small screens: same links, smooth scrollable row under the bar */}
       <nav
         className="no-scrollbar flex gap-1.5 overflow-x-auto border-t border-line px-3.5 py-1.5 md:hidden"
         aria-label="Main mobile"

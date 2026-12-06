@@ -47,8 +47,7 @@ eventsRouter.get('/', async (_req: Request, res: Response, next: NextFunction) =
       return res.status(200).json(JSON.parse(cached));
     }
 
-    // Events that have already started are no longer bookable, so they don't belong in the list
-    // unless they have upcoming showtimes in the future
+    // Events that have started are hidden unless they still have upcoming showtimes.
     const now = new Date();
     const events = await prisma.event.findMany({
       where: {
@@ -70,9 +69,7 @@ eventsRouter.get('/', async (_req: Request, res: Response, next: NextFunction) =
       orderBy: { startsAt: 'asc' },
     });
 
-    // One aggregate query rather than pulling every seat row of every event into memory.
-    // A hold that has lapsed but not yet been swept counts as available. Seats of shows that have
-    // already started are left out, so a cinema's counts and "from" price describe what can still be booked.
+    // Aggregate open seats and min price in SQL, excluding past shows and expired holds.
     const eventIds = events.map((e) => e.id);
     const stats = eventIds.length
       ? await prisma.$queryRaw<Array<{ eventId: string; total: bigint; available: bigint; minPrice: number | null }>>`
@@ -164,8 +161,7 @@ eventsRouter.get('/active-hold', async (req: Request, res: Response, next: NextF
       return res.status(200).json({ hold: null });
     }
 
-    // Holds are limited to one event at a time, but defend against legacy rows from before that
-    // rule by describing only the event with the latest-expiring hold.
+    // Defend against legacy multi-event holds by returning only the latest-expiring event.
     const latest = heldSeats.reduce((a, b) => (a.holdExpiresAt! >= b.holdExpiresAt! ? a : b));
     const event = latest.event;
     heldSeats = heldSeats.filter((s) => s.eventId === event.id);
@@ -406,8 +402,7 @@ eventsRouter.post(
         showId,
       });
 
-      // Only announce seats that were actually ours to release; echoing the request would let a
-      // client make other people's held or sold seats look free on everyone's map.
+      // Broadcast only seats this user actually released so clients can't spoof others' seats.
       if (result.releasedSeatIds.length > 0) {
         broadcastSeatsReleased(eventId, { seatIds: result.releasedSeatIds, showId });
       }

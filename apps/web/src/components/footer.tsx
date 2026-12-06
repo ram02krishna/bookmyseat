@@ -15,7 +15,6 @@ export function Footer() {
   return (
     <footer className="mt-12 border-t border-line bg-bg no-print">
       <div className="mx-auto max-w-6xl px-3.5 pt-10 sm:px-6 sm:pt-14">
-        {/* Top info & links */}
         <div className="flex flex-col justify-between gap-8 pb-6 sm:flex-row sm:items-start sm:pb-10">
           <div className="max-w-xs space-y-2.5">
             <Link href="/" className="group inline-flex items-center gap-2" aria-label="SeatLock home">
@@ -69,7 +68,6 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Oversized outlined wordmark with vertical fade */}
         <div className="select-none overflow-hidden pt-2 sm:pt-4" aria-hidden="true">
           <svg
             viewBox="0 0 1200 220"
@@ -109,7 +107,6 @@ export function Footer() {
         </div>
       </div>
 
-      {/* Bottom hairline bar */}
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3.5 py-4 pb-safe text-xs text-ink-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>© {year} SeatLock. All rights reserved.</p>

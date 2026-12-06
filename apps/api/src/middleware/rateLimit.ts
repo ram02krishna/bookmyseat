@@ -6,10 +6,7 @@ interface Bucket {
   resetAt: number;
 }
 
-/**
- * Limits requests per client IP and route using an in-memory fixed window.
- * Each API process has its own limits; this still helps slow automated login attempts and code guessing.
- */
+/** In-memory fixed-window rate limiter per IP and route (per API process). */
 export function rateLimit(options: { windowMs: number; max: number; message?: string }) {
   const buckets = new Map<string, Bucket>();
 

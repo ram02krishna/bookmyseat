@@ -89,8 +89,7 @@ async function main() {
     const priceFor = (tier: string) =>
       template.recommendedPricing[tier as 'VIP' | 'PREMIUM' | 'STANDARD'] || 50000;
 
-    // A cinema is scheduled by its show timings (the event start is its earliest show); every other
-    // event has a single start time.
+    // Cinemas are scheduled by showtimes; other events have a single start time.
     const showStarts: Date[] =
       type === 'THEATER_DOLBY'
         ? [0, 3, 6].map((offsetHours) => new Date(startsAt.getTime() + offsetHours * 60 * 60 * 1000))

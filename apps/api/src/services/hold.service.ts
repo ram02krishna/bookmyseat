@@ -3,7 +3,7 @@ import { prisma } from '../db';
 import { AppError } from '../errors';
 import { scheduleHoldExpiry } from '../jobs/holdExpiry.queue';
 
-const HOLD_DURATION_MS = 5 * 60 * 1000; // 5 minutes
+const HOLD_DURATION_MS = 5 * 60 * 1000;
 
 export async function holdSeats(params: {
   eventId: string;
@@ -24,7 +24,6 @@ export async function holdSeats(params: {
   // Sort seatIds to prevent deadlocks when concurrent users request overlapping seats
   const sortedIds = [...new Set(seatIds)].sort();
 
-  // Check event exists
   const event = await prisma.event.findUnique({
     where: { id: eventId },
   });
@@ -32,8 +31,7 @@ export async function holdSeats(params: {
     throw new AppError(404, 'Event not found or not open for booking');
   }
 
-  // A cinema is booked per show: the event's own start is just its earliest show, which may have
-  // passed while later shows are still on sale.
+  // Check showtime for cinemas since event.startsAt only tracks the earliest show.
   const showCount = await prisma.show.count({ where: { eventId } });
   if (showId) {
     const show = await prisma.show.findUnique({ where: { id: showId }, select: { eventId: true, startsAt: true } });
@@ -49,7 +47,6 @@ export async function holdSeats(params: {
     throw new AppError(400, 'This event has already started');
   }
 
-  // Check user exists
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true },
@@ -58,10 +55,8 @@ export async function holdSeats(params: {
     throw new AppError(401, 'User account not found. Please sign in again.');
   }
 
-  // Run hold query inside transaction for all-or-nothing atomicity
   const { heldSeats, released, holdExpiresAt } = await prisma.$transaction(async (tx) => {
-    // Serialize hold creation for a user. Without a row lock, two simultaneous requests for
-    // different events can both observe no existing hold and leave the user holding both.
+    // Lock user row to prevent concurrent requests from creating multiple active holds.
     const lockedUser = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE;
     `;
@@ -72,8 +67,7 @@ export async function holdSeats(params: {
     // Start the hold timer after acquiring the lock, not before waiting for another request.
     const holdExpiresAt = new Date(Date.now() + HOLD_DURATION_MS);
 
-    // One active hold per user. Anything they currently hold that isn't part of this request is
-    // let go, including seats at other events, so the UI only ever has one hold to describe.
+    // Enforce one active hold per user by releasing any other held seats.
     const existingUserHolds = await tx.eventSeat.findMany({
       where: {
         heldByUserId: userId,
@@ -83,9 +77,7 @@ export async function holdSeats(params: {
       select: { id: true, seatId: true, eventId: true, showId: true },
     });
 
-    // Seats let go by this request, grouped by event and show so each group is announced to the
-    // right room. The same physical seat id exists in every show of a cinema, so a release must
-    // never be reported against a different show than the one it happened in.
+    // Group released seats by event and show so broadcasts target the right show map.
     const releasedGroups = new Map<string, { eventId: string; showId: string | null; seatIds: string[] }>();
 
     const seatsToRelease = existingUserHolds.filter(
@@ -119,9 +111,7 @@ export async function holdSeats(params: {
       }
     }
 
-    // Atomic conditional UPDATE:
-    // Only take seats that are AVAILABLE, whose hold has already expired,
-    // OR are already held by this user (allows refreshing/extending hold or re-selecting own seats).
+    // Atomic UPDATE: claim available, expired, or already-owned seats in one query.
     const updatedRows = await tx.$queryRaw<Array<{ id: string; seatId: string; price: number }>>`
       UPDATE "EventSeat"
       SET 
@@ -143,7 +133,6 @@ export async function holdSeats(params: {
       RETURNING id, "seatId", price;
     `;
 
-    // All-or-nothing check: if any requested seat wasn't acquired, rollback
     if (updatedRows.length !== sortedIds.length) {
       throw new AppError(409, 'One or more selected seats are no longer available');
     }
@@ -151,9 +140,7 @@ export async function holdSeats(params: {
     return { heldSeats: updatedRows, released: Array.from(releasedGroups.values()), holdExpiresAt };
   });
 
-  // Schedule a delayed BullMQ job to release the seats if they are never confirmed. The database
-  // is the source of truth (expired holds are ignored by every query and swept by the periodic
-  // cleanup job), so don't make the customer wait on Redis, which could hang if it is unreachable.
+  // Fire-and-forget BullMQ expiry job; DB timestamps and periodic cleanup are the source of truth.
   void scheduleHoldExpiry(
     {
       eventId,

@@ -133,7 +133,6 @@ const SeatNode = memo(function SeatNode({
         }
       }}
     >
-      {/* generous invisible hit area for touch */}
       <rect x={-19} y={-19} width={38} height={38} fill="transparent" />
       <rect
         className="seat-focus"
@@ -155,7 +154,6 @@ const SeatNode = memo(function SeatNode({
           transition: 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
-        {/* backrest */}
         <rect
           className="seat-shape"
           x={-10}
@@ -168,7 +166,6 @@ const SeatNode = memo(function SeatNode({
           strokeWidth={1.4}
           strokeDasharray={paint.dash}
         />
-        {/* cushion */}
         <rect
           className="seat-shape"
           x={-13}
@@ -212,17 +209,13 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
   const flashTimer = useRef<number | undefined>(undefined);
   const mapScrollRef = useRef<HTMLDivElement>(null);
 
-  // Panning & dragging state:
-  // - Touch devices (smartphones/tablets): utilize native, hardware-accelerated touch scrolling via `touch-action: pan-x pan-y`
-  // - Desktop mouse: support click-and-drag panning without re-rendering React components
+  // Mouse drag-to-pan uses refs to avoid re-renders; touch uses native pan-x/pan-y scrolling.
   const isMouseDownRef = useRef(false);
   const isDraggingRef = useRef(false);
   const justDraggedRef = useRef(false);
   const startPosRef = useRef({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Only capture primary mouse button for desktop drag-to-pan
-    // Touch interactions pan smoothly and natively via touch-action: pan-x pan-y
     if (e.pointerType === 'mouse' && e.button === 0) {
       if (!mapScrollRef.current) return;
       isMouseDownRef.current = true;
@@ -325,8 +318,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
 
   const handleSeatActivate = useCallback(
     (seat: SeatData) => {
-      // A genuine tap never produces a scroll, and browsers don't fire click after a touch pan,
-      // so only ignore clicks that end a mouse drag.
+      // Ignore click after a mouse drag (touch pans don't emit click).
       if (isDraggingRef.current || justDraggedRef.current) return;
       setActiveSeat(seat);
       const kind = kindOf(seat);
@@ -353,7 +345,6 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
     }
   }, []);
 
-  // ---- geometry -------------------------------------------------------
   const geometry = useMemo(() => {
     const xs = seats.map((s) => s.x);
     const ys = seats.map((s) => s.y);
@@ -427,7 +418,6 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
 
   return (
     <div className="card w-full min-w-0 overflow-hidden p-3 sm:p-5">
-      {/* Tier filter + zoom */}
       <div className="mb-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <div
           className="no-scrollbar -mx-3 flex items-center gap-1.5 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0"
@@ -533,7 +523,6 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
             touchAction: 'pan-x pan-y',
           }}
         >
-          {/* Stage / screen */}
           {venueType === 'THEATER_DOLBY' ? (
             <g>
               <path
@@ -591,7 +580,6 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
             </g>
           )}
 
-          {/* Section captions */}
           {geometry.tiers.map(([tier, info]) => (
             <g key={`cap-${tier}`} pointerEvents="none" opacity={tierFilter && tierFilter !== tier ? 0.3 : 1}>
               <line
@@ -616,7 +604,6 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
             </g>
           ))}
 
-          {/* Row letters */}
           {geometry.rows.map(([row, { left, right }]) => (
             <g key={`row-${row}`} pointerEvents="none">
               <text x={left.x - 34} y={left.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={rgb('--ink-3')}>
@@ -628,7 +615,6 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
             </g>
           ))}
 
-          {/* Seats */}
           {seats.map((seat) => {
             const kind = kindOf(seat);
             const interactive = kind === 'available' || kind === 'selected';
@@ -673,7 +659,6 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
         )}
       </div>
 
-      {/* Legend */}
       <ul className="mt-3 grid grid-cols-2 gap-2 text-xs text-ink-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
         <li className="flex items-center gap-2">
           <span className="h-3.5 w-3.5 rounded-[4px] border shrink-0" style={{ borderColor: rgb('--tier-premium'), background: rgb('--tier-premium', 0.16) }} />

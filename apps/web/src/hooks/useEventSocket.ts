@@ -53,7 +53,6 @@ export function useEventSocket(eventId: string, currentShowId?: string | null) {
 
     socket.io.on('reconnect', handleReconnect);
 
-    // Real-time seat updates
     const onSeatsHeld = (data: SeatPayload) => {
       if (data.showId && currentShowId && data.showId !== currentShowId) return;
       queryClient.invalidateQueries({ queryKey: ['events', eventId, 'seats'] });

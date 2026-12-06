@@ -21,11 +21,7 @@ import {
 export type { ShowTimingItem } from '@/lib/shows';
 
 export interface ShowManagerProps {
-  /**
-   * `live`  – the event exists: every add / edit / delete is saved to the API straight away.
-   * `draft` – the event is being created: shows live in the parent's state until it is published.
-   * Both modes render the same list, the same form and run the same validation.
-   */
+  /** `live` persists directly to the API; `draft` edits parent state until publish. */
   mode?: 'live' | 'draft';
   /** Required in live mode. */
   eventId?: string;

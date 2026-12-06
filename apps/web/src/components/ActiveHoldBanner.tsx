@@ -39,8 +39,7 @@ export function ActiveHoldBanner({ hold, onReleased }: ActiveHoldBannerProps) {
   const [isReleasing, setIsReleasing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Keep the persisted cart in step with what the server says we hold, so checkout opens instantly.
-  // Keyed on the hold's content, not object identity, because the query refetches on an interval.
+  // Sync server holds into the cart; keyed by content since the query polls on an interval.
   const holdKey = `${hold.eventId}|${hold.showId ?? ''}|${hold.holdExpiresAt}|${hold.seats.map((s) => s.id).join(',')}`;
   useEffect(() => {
     if (hold.seats.length === 0) return;

@@ -51,7 +51,6 @@ function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: st
         onTouchStart={() => onPrefetch(event.id)}
         className="group card flex overflow-hidden transition duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift"
       >
-        {/* Date stub */}
         <div className="flex w-[72px] shrink-0 flex-col items-center justify-center border-r border-dashed border-line-strong bg-sunken/60 px-1 py-4 text-center sm:w-[104px] sm:px-2 sm:py-5">
           <span className="eyebrow text-[10px] sm:text-[11px]">{weekdayFmt.format(date)}</span>
           <span className="font-display text-[28px] font-bold leading-none tracking-tight sm:text-[42px]">
@@ -60,7 +59,6 @@ function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: st
           <span className="eyebrow mt-1 text-[10px] sm:text-[11px]">{monthFmt.format(date)}</span>
         </div>
 
-        {/* Details */}
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center sm:gap-5 sm:p-4 sm:pr-5">
           <div className="flex min-w-0 items-start gap-3 sm:contents">
             {showPoster && (
@@ -216,11 +214,10 @@ export default function HomePage() {
                   type="button"
                   aria-pressed={venueFilter === value}
                   onClick={() => setVenueFilter(value as 'ALL' | VenueTypeKey)}
-                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
-                    venueFilter === value
-                      ? 'border-ink bg-ink text-bg'
-                      : 'border-line-strong text-ink-2 hover:border-ink-3 hover:text-ink'
-                  }`}
+                  className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors ${venueFilter === value
+                    ? 'border-ink bg-ink text-bg'
+                    : 'border-line-strong text-ink-2 hover:border-ink-3 hover:text-ink'
+                    }`}
                 >
                   {label}
                 </button>

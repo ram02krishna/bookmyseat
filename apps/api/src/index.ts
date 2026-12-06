@@ -44,7 +44,7 @@ async function shutdown() {
     await worker.close().catch(() => null);
   }
 
-  // Closes every WebSocket connection and then the underlying HTTP server
+  // Close WebSocket connections before shutting down the HTTP server
   io.close(async () => {
     await redisConnection.quit().catch(() => null);
     await prisma.$disconnect().catch(() => null);

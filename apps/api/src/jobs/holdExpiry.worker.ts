@@ -6,7 +6,6 @@ import { logger } from '../logger';
 import { broadcastSeatsReleased } from '../socket';
 import { HoldExpiryData, scheduleHoldExpiry } from './holdExpiry.queue';
 
-// Start the worker
 export function startHoldExpiryWorker(): Worker {
   const worker = new Worker<HoldExpiryData>(
     'hold-expiry-queue',
@@ -16,8 +15,7 @@ export function startHoldExpiryWorker(): Worker {
 
       if (seatIds.length === 0) return;
 
-      // Release only seats that are still expired at the time of the UPDATE. A separate
-      // find-then-update sequence can race with a new hold and accidentally release that hold.
+      // Release only seats still expired at UPDATE time so we don't clear a newer hold.
       const releasedSeats = await prisma.$queryRaw<Array<{ seatId: string; showId: string | null }>>`
         UPDATE "EventSeat"
         SET
@@ -48,9 +46,7 @@ export function startHoldExpiryWorker(): Worker {
         logger.info(`No expired seats found for job ${job.id} (already confirmed, released, or renewed)`);
       }
 
-      // A delayed job may wake slightly before its deadline, or a hold may have been
-      // extended after this job was queued. Schedule another job for any seats still held
-      // by this user, using the earliest current expiry rather than freeing them early.
+      // Reschedule if the job woke early or the hold was extended after queueing.
       const activeSeats = await prisma.eventSeat.findMany({
         where: {
           eventId,

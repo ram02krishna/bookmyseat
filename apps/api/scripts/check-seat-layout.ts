@@ -21,7 +21,6 @@ for (const type of types) {
     assert.equal(plan.seats.length, total, `${type} ${total}`);
     assert.equal(new Set(plan.seats.map(key)).size, total, `unique ${type} ${total}`);
     assert.equal(plan.layout.capacity, total);
-    // Check that no two seats overlap on the map.
     const pos = new Set(plan.seats.map((s) => `${s.x},${s.y}`));
     assert.equal(pos.size, total, `overlap ${type} ${total}`);
   }
@@ -59,7 +58,6 @@ for (const [from, to] of [[50, 120], [50, 51], [7, 100], [120, 121], [1, 30]] as
   const ids = planShrink(seats, 10);
   assert.equal(ids.length, 10);
   assert.ok(!ids.includes(String(lastIdx)));
-  // The layout cannot shrink below the number of protected seats.
   const many = seats.map((s, i) => ({ ...s, protected: i < 55 }));
   assert.throws(() => planShrink(many, 10), /can't go below 55/);
 }

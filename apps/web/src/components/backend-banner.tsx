@@ -6,10 +6,7 @@ import { Loader2 } from 'lucide-react';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').trim().replace(/\/+$/, '');
 
-/**
- * The API runs on a free-tier host that sleeps when idle. Rather than showing a permanent
- * notice, stay invisible unless the server hasn't answered after a couple of seconds.
- */
+/** Shows a wake-up notice if the free-tier API takes >2.5s to respond. */
 export function BackendBanner() {
   const queryClient = useQueryClient();
   const [slow, setSlow] = useState(false);

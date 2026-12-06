@@ -4,14 +4,8 @@ import { AppError } from '../errors';
 import { getVenueTemplate } from './venueTemplates.service';
 
 /**
- * Capacity-driven seat layout.
- *
- * Instead of a fixed template with a hardcoded number of seats, the organizer gives a total
- * capacity (and optionally seats-per-row and the VIP / Premium split). The functions here turn
- * that into concrete seats with unique (section, row, number) identifiers and x/y coordinates
- * that the existing SeatMap component already knows how to draw.
- *
- * Everything in this file is pure (no database access) so it is easy to test.
+ * Pure capacity-driven seat layout generator (no DB access).
+ * Converts total capacity and optional tier/row overrides into seats with x/y coordinates.
  */
 
 export const TIER_ORDER = ['VIP', 'PREMIUM', 'STANDARD'] as const;
@@ -55,8 +49,6 @@ export interface ExistingSeat {
   tier: string;
 }
 
-// ---- row labels -------------------------------------------------------------------------------
-
 /** 0 -> A, 25 -> Z, 26 -> AA ... */
 export function rowLabel(index: number): string {
   let n = index;
@@ -76,8 +68,6 @@ export function rowIndexOf(label: string): number {
   return n - 1;
 }
 
-// ---- geometry ---------------------------------------------------------------------------------
-
 function rowWidth(cfg: SeatGridConfig): number {
   return (cfg.seatsPerRow - 1) * cfg.seatSpacing + cfg.aisleGap;
 }
@@ -95,8 +85,6 @@ export function seatY(cfg: SeatGridConfig, baseY: number, x: number): number {
   const ratio = Math.min(1, Math.abs(x - cfg.cx) / half);
   return Math.round(baseY + Math.pow(ratio, 1.8) * CURVE_SAG);
 }
-
-// ---- sizing helpers ---------------------------------------------------------------------------
 
 export function autoSeatsPerRow(total: number): number {
   const guess = Math.round(Math.sqrt(total * 2));
@@ -128,8 +116,6 @@ function aisleFor(type: VenueType, seatsPerRow: number): number {
       return 0;
   }
 }
-
-// ---- initial generation -----------------------------------------------------------------------
 
 export interface SeatPlanInput {
   venueType: VenueType;
@@ -210,8 +196,6 @@ export function buildSeatPlan(input: SeatPlanInput): SeatPlan {
   return { seats, layout, tierCounts, seatsPerRow };
 }
 
-// ---- growing an existing layout ---------------------------------------------------------------
-
 function groupByRow<T extends { row: string }>(seats: T[]): Map<string, T[]> {
   const rows = new Map<string, T[]>();
   for (const s of seats) {
@@ -255,11 +239,7 @@ export function gridConfigFor(layout: any, existing: ExistingSeat[]): SeatGridCo
   };
 }
 
-/**
- * Seats to add so the layout grows by `add` seats. New seats join the rear-most tier: free slots
- * in the last row are filled first, then new rows are appended behind it. Existing seats are
- * never moved or renumbered.
- */
+/** Append `add` seats to the rear tier without moving or renumbering existing seats. */
 export function planExtension(existing: ExistingSeat[], layout: any, add: number): PlannedSeat[] {
   if (add <= 0) return [];
   if (existing.length === 0) throw new AppError(400, 'This venue has no seats to extend');
@@ -271,7 +251,7 @@ export function planExtension(existing: ExistingSeat[], layout: any, add: number
 
   const out: PlannedSeat[] = [];
 
-  // 1. Fill free slots in the rear row (only for generated grids, where slot positions are known)
+  // Fill open slots in the rear row first when grid positions are known.
   const rearRow = rows.get(rear.row) ?? [];
   if (layout?.generated && rearRow.length < cfg.seatsPerRow) {
     const used = new Set(rearRow.map((s) => s.number));
@@ -283,7 +263,6 @@ export function planExtension(existing: ExistingSeat[], layout: any, add: number
     }
   }
 
-  // 2. Append new rows behind the last one
   const rowBase = new Map<string, number>();
   let maxIdx = -1;
   for (const [label, list] of rows) {
@@ -308,8 +287,6 @@ export function planExtension(existing: ExistingSeat[], layout: any, add: number
   }
   return out;
 }
-
-// ---- shrinking an existing layout -------------------------------------------------------------
 
 export interface ShrinkCandidate extends ExistingSeat {
   /** Sold or currently held: must never be removed. */

@@ -15,15 +15,13 @@ import {
 type Tx = Prisma.TransactionClient;
 
 export interface SeatState {
-  id: string; // EventSeat id
+  id: string;
   showId?: string | null;
   status: SeatStatus;
   holdExpiresAt: Date | null;
   price: number;
   seat: ExistingSeat;
 }
-
-// ---- shared helpers ---------------------------------------------------------------------------
 
 export function assertOwner<T extends { organizerId: string | null }>(
   event: T | null,
@@ -61,10 +59,8 @@ async function loadSeatState(tx: Pick<Tx, 'eventSeat'>, eventId: string): Promis
 }
 
 /**
- * A cinema stores one EventSeat per physical seat *per show*. Capacity, layout growth and shrinking
- * are about physical seats, so collapse the rows into one entry per seat. A seat counts as sold or
- * held when it is sold or held in ANY show, which keeps it from being removed under a customer.
- * `id` of a collapsed entry is the Seat id; `eventSeatIds` lists every row behind it.
+ * Collapse per-show EventSeat rows into one physical seat entry for capacity/layout edits.
+ * A seat is treated as SOLD/HELD if booked or held in any show; `id` becomes the Seat id.
  */
 export function collapseByPhysicalSeat(
   rows: SeatState[],
@@ -118,11 +114,7 @@ function tierSummary(state: SeatState[], now: number) {
   return Array.from(tiers.values());
 }
 
-/**
- * Seats belong to a venue, and older data could share one venue between several events. Before
- * changing seats or the venue name for one event, give it a private copy so other events are
- * untouched. Tickets and orders reference EventSeat rows, so they are unaffected by the copy.
- */
+/** Clone a shared venue before modifying seats or venue name so other events stay untouched. */
 async function ensurePrivateVenue(tx: Tx, event: { id: string; venueId: string }): Promise<string> {
   const others = await tx.event.count({ where: { venueId: event.venueId, id: { not: event.id } } });
   if (others === 0) return event.venueId;
@@ -157,8 +149,6 @@ async function ensurePrivateVenue(tx: Tx, event: { id: string; venueId: string }
   await tx.event.update({ where: { id: event.id }, data: { venueId: clone.id } });
   return clone.id;
 }
-
-// ---- show helpers -----------------------------------------------------------------------------
 
 const MAX_SHOWS_PER_EVENT = 60;
 
@@ -195,11 +185,7 @@ async function lockEvent(tx: Tx, eventId: string) {
   if (locked.length === 0) throw new AppError(404, 'Event not found');
 }
 
-/**
- * Cinema events created before show timings existed have seats with no show. The first time a show
- * is added they are moved under a show at the event's original time, so tickets already sold keep
- * working and the new show is simply the second one.
- */
+/** Attach legacy showless seats to a default show when the first showtime is added. */
 async function adoptLegacySeats(tx: Tx, event: { id: string; startsAt: Date }, fallbackPrices: PriceMap) {
   const legacy = await tx.eventSeat.findMany({
     where: { eventId: event.id, showId: null },
@@ -221,8 +207,6 @@ async function adoptLegacySeats(tx: Tx, event: { id: string; startsAt: Date }, f
   await tx.eventSeat.updateMany({ where: { eventId: event.id, showId: null }, data: { showId: show.id } });
   await tx.order.updateMany({ where: { eventId: event.id, showId: null }, data: { showId: show.id } });
 }
-
-// ---- create -----------------------------------------------------------------------------------
 
 export async function createEvent(input: CreateEventInput, organizerId: string) {
   const template = getVenueTemplate(input.venueType);
@@ -269,7 +253,7 @@ export async function createEvent(input: CreateEventInput, organizerId: string) 
   // published event with no (or only some) seats.
   return prisma.$transaction(
     async (tx) => {
-      // Each event gets its own venue record, so its capacity can differ from every other event.
+      // One venue per event allows per-event capacity without affecting others.
       const venue = await tx.venue.create({ data: { name: venueName, layout: plan.layout as Prisma.InputJsonValue } });
       const seats = await tx.seat.createManyAndReturn({
         data: plan.seats.map((s) => ({ ...s, venueId: venue.id })),
@@ -322,8 +306,6 @@ export async function createEvent(input: CreateEventInput, organizerId: string) 
     { timeout: 60000 },
   );
 }
-
-// ---- read for the edit form -------------------------------------------------------------------
 
 export async function getEventForEdit(eventId: string, organizerId: string) {
   const event = await prisma.event.findUnique({ where: { id: eventId }, include: { venue: true } });
@@ -450,8 +432,7 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
       const shows = isCinema ? await tx.show.findMany({ where: { eventId }, orderBy: { startsAt: 'asc' } }) : [];
       const useShows = isCinema && shows.length > 0;
 
-      // A cinema that already has shows is scheduled and priced per show. (Older cinemas with no
-      // shows yet keep editing their single start time and prices until a first show is added.)
+      // Cinemas with shows manage date/pricing per show; legacy showless cinemas edit on the event.
       if (useShows && (input.startsAt !== undefined || input.pricing !== undefined)) {
         throw new AppError(
           400,
@@ -484,7 +465,6 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
       const currentCapacity = state.length;
       const targetCapacity = input.totalSeats ?? currentCapacity;
 
-      // What changes for people who already bought tickets?
       const dateChanged = !!newStart && newStart.getTime() !== ev.startsAt.getTime();
       const venueChanged = input.venueName !== undefined && input.venueName !== ev.venue.name;
       const locationChanged = input.location !== undefined && (input.location ?? null) !== (ev.location ?? null);
@@ -556,8 +536,7 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
           state.map((s) => ({ ...s.seat, id: s.id, protected: isProtected(s, now) })),
           remove,
         );
-        // Guarded delete: only seats that are still free at this instant. If a customer grabbed
-        // one a moment ago the counts differ and the whole edit rolls back.
+        // Guarded delete: roll back the transaction if a seat was booked concurrently.
         let deleted: number;
         let expected: number;
         let physicalSeatIds: string[];
@@ -624,7 +603,6 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
         }
       }
 
-      // ---- pricing: only seats that are free right now (non-cinema; cinema prices live on shows) ----
       const pricingReport: UpdateEventResult['summary']['pricing'] = [];
       for (const tier of PRICING_TIERS) {
         const price = input.pricing?.[tier];
@@ -745,7 +723,6 @@ export async function deleteEvent(eventId: string, organizerId: string) {
     });
     assertOwner(event, organizerId);
 
-    // Delete tickets, orders, eventSeats, shows in safe dependency order
     await tx.ticket.deleteMany({
       where: {
         OR: [
@@ -767,7 +744,7 @@ export async function deleteEvent(eventId: string, organizerId: string) {
       where: { id: eventId },
     });
 
-    // Check if the venue is used only by this event; if so, clean up venue & seats
+    // Clean up the venue and its seats if no other event uses it.
     const otherEventsCount = await tx.event.count({
       where: { venueId: event.venueId },
     });
@@ -779,8 +756,6 @@ export async function deleteEvent(eventId: string, organizerId: string) {
     return { success: true, message: 'Event deleted successfully' };
   });
 }
-
-// ---- show management --------------------------------------------------------------------------
 
 /** Shared guard: the event must be the organizer's own, a cinema, and still open for changes. */
 async function loadCinemaForShowChange(tx: Tx, eventId: string, organizerId: string) {
@@ -932,13 +907,13 @@ export async function updateShow(
       const notify =
         newStart && soldCount > 0
           ? {
-              title: event.title,
-              startsAt: newStart,
-              venueName: event.venue.name,
-              location: event.location,
-              changes: ['Showtime changed'],
-              emails: Array.from(new Set(soldRows.map((o) => o.user.email))),
-            }
+            title: event.title,
+            startsAt: newStart,
+            venueName: event.venue.name,
+            location: event.location,
+            changes: ['Showtime changed'],
+            emails: Array.from(new Set(soldRows.map((o) => o.user.email))),
+          }
           : null;
 
       return { show: updated, notify };

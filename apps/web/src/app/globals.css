@@ -2,9 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ------------------------------------------------------------------ */
-/* Theme tokens (space-separated RGB so Tailwind can apply alpha)       */
-/* ------------------------------------------------------------------ */
+/* Theme tokens (space-separated RGB so Tailwind can apply alpha) */
 :root {
   --bg: 243 245 248;
   --surface: 255 255 255;
@@ -66,9 +64,6 @@
   color-scheme: dark;
 }
 
-/* ------------------------------------------------------------------ */
-/* Base                                                                */
-/* ------------------------------------------------------------------ */
 @layer base {
   html {
     @apply bg-bg;
@@ -111,9 +106,6 @@
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Small component layer: just the pieces repeated across every page   */
-/* ------------------------------------------------------------------ */
 @layer components {
   .page {
     @apply mx-auto w-full px-3.5 sm:px-6;
@@ -271,9 +263,7 @@
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Print: tickets only                                                  */
-/* ------------------------------------------------------------------ */
+/* Print: tickets only */
 @media print {
   header.no-print,
   nav,

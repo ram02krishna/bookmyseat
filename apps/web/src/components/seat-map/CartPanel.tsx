@@ -194,7 +194,6 @@ export function CartPanel({ eventId, showId, showStartsAt, onHoldSuccess, onRele
 
   return (
     <>
-      {/* Desktop: sticky sidebar */}
       <aside className="card hidden self-start p-5 lg:sticky lg:top-20 lg:block" aria-label="Your seats">
         <div className="flex items-baseline justify-between">
           <h2 className="font-display text-xl font-semibold">{isHeld ? 'Seats on hold' : 'Your seats'}</h2>
@@ -251,7 +250,6 @@ export function CartPanel({ eventId, showId, showStartsAt, onHoldSuccess, onRele
         {empty && message && <div className="mt-2">{messageBlock}</div>}
       </aside>
 
-      {/* Small screens: bottom sheet with backdrop */}
       <AnimatePresence>
         {(!empty || message) && (
           <>
@@ -274,7 +272,6 @@ export function CartPanel({ eventId, showId, showStartsAt, onHoldSuccess, onRele
               className="fixed inset-x-0 bottom-0 z-50 border-t border-line-strong bg-surface shadow-sheet lg:hidden pt-2.5"
             >
               <div className="mx-auto max-w-lg px-4" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
-                {/* Pull handle indicator */}
                 <button
                   type="button"
                   className="mx-auto mb-2 block h-1 w-10 cursor-pointer rounded-full border-0 bg-line-strong p-0 transition-colors hover:bg-ink-3"

@@ -67,11 +67,7 @@ export interface ValidatedShow {
   pricing: Required<TierPricing>; // paise
 }
 
-/**
- * Validates one show form. `otherShows` are the other showtimes of the same event (the show being
- * edited must not be in the list), used to reject two shows at the same minute.
- * Throws an Error with a message that is safe to show to the organizer.
- */
+/** Validate one show form; `otherShows` excludes the show being edited for duplicate-time checks. */
 export function validateShowForm(values: ShowFormValues, otherShows: Array<{ startsAt: string }>, now = Date.now()): ValidatedShow {
   if (!values.startsAt) throw new Error('Pick a date and time for the show.');
   const when = new Date(values.startsAt);
@@ -90,7 +86,6 @@ export function validateShowForm(values: ShowFormValues, otherShows: Array<{ sta
   };
 }
 
-/** Earliest show first. */
 export function sortShows<T extends { startsAt: string }>(shows: T[]): T[] {
   return [...shows].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
 }
