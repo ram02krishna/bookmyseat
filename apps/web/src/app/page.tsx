@@ -61,10 +61,10 @@ function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: st
         </div>
 
         {/* Details */}
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center sm:gap-5 sm:p-4 sm:pr-5">
           <div className="flex min-w-0 items-start gap-3 sm:contents">
             {showPoster && (
-              <div className="relative aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-lg border border-line bg-sunken shadow-sm sm:w-20 md:w-24">
+              <div className="relative aspect-[3/4] w-20 shrink-0 overflow-hidden rounded-xl border border-line-strong/80 bg-sunken shadow-card sm:w-28 md:w-32">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={event.imageUrl!}
