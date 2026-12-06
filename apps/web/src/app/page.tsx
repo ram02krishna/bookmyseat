@@ -62,7 +62,7 @@ function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: st
 
         {/* Details */}
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
-          <div className="flex items-start gap-3 sm:contents">
+          <div className="flex min-w-0 items-start gap-3 sm:contents">
             {showPoster && (
               <div className="relative aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-lg border border-line bg-sunken shadow-sm sm:w-20 md:w-24">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -76,7 +76,7 @@ function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: st
               </div>
             )}
 
-            <div className="min-w-0 flex-1 space-y-1.5 sm:space-y-2">
+            <div className="min-w-0 flex-1 overflow-hidden space-y-1.5 sm:space-y-2">
               <div className="flex items-center gap-2 flex-wrap">
                 <VenueBadge type={event.venue?.layout?.type} />
                 {event.shows && event.shows.length > 1 && (
@@ -91,15 +91,18 @@ function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: st
               {event.description && (
                 <p className="line-clamp-2 max-w-xl text-xs sm:text-sm text-ink-2">{event.description}</p>
               )}
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] sm:text-[13px] text-ink-3">
-                <span className="inline-flex items-center gap-1">
+              <p className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 text-[12px] sm:text-[13px] text-ink-3">
+                <span
+                  className="inline-flex min-w-0 max-w-full items-center gap-1"
+                  title={`${event.venue.name}${event.location ? ` · ${event.location}` : ''}`}
+                >
                   <MapPin className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate max-w-[160px] sm:max-w-none">
+                  <span className="min-w-0 truncate">
                     {event.venue.name}
                     {event.location ? ` · ${event.location}` : ''}
                   </span>
                 </span>
-                <span>{timeFmt.format(date).toUpperCase()}</span>
+                <span className="shrink-0">{timeFmt.format(date).toUpperCase()}</span>
               </p>
             </div>
           </div>

@@ -336,6 +336,7 @@ eventsRouter.get('/:id/seats', async (req: Request, res: Response, next: NextFun
         title: event.title,
         description: event.description,
         location: event.location,
+        trailerUrl: event.trailerUrl,
         startsAt: activeShow ? activeShow.startsAt : event.startsAt,
         capacity: seats.length,
       },
