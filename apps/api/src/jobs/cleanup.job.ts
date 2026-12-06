@@ -4,8 +4,7 @@ import { broadcastSeatsReleased } from '../socket';
 import { redisConnection } from '../redis';
 
 export async function cleanupExpiredHolds(): Promise<number> {
-  // This single conditional UPDATE is intentionally atomic. A select-then-update can race
-  // with a customer re-holding the same seat and incorrectly clear the newer hold.
+  // keep this a single atomic UPDATE so we don't clear a seat someone just re-held
   const expiredSeats = await prisma.$queryRaw<Array<{ eventId: string; showId: string | null; seatId: string }>>`
     UPDATE "EventSeat"
     SET
@@ -21,8 +20,7 @@ export async function cleanupExpiredHolds(): Promise<number> {
 
   if (expiredSeats.length === 0) return 0;
 
-  // Broadcast only the rows the atomic update actually released, per event and show: a cinema
-  // seat exists once per show, so clients need to know which show's seat map to update.
+  // group by event + show so cinema clients update the right show map
   const groups = new Map<string, { eventId: string; showId: string | null; seatIds: string[] }>();
   for (const seat of expiredSeats) {
     const key = `${seat.eventId}|${seat.showId ?? ''}`;

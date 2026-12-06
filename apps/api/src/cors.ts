@@ -9,7 +9,7 @@ export function isOriginAllowed(origin: string | undefined): boolean {
     .map((o) => o.trim().replace(/\/$/, ''))
     .filter(Boolean);
 
-  // Never reflect arbitrary wildcard origins because this API uses credentialed cookies.
+  // don't reflect wildcard origins since this API uses credentialed cookies
   if (allowedOrigins.includes(origin)) {
     return true;
   }
@@ -24,7 +24,7 @@ export function isOriginAllowed(origin: string | undefined): boolean {
     return true;
   }
 
-  // Preview deployments must be listed explicitly in CLIENT_URL rather than allowing *.vercel.app.
+  // whitelist preview URLs in CLIENT_URL instead of allowing all *.vercel.app
 
   return false;
 }

@@ -15,7 +15,7 @@ export function startHoldExpiryWorker(): Worker {
 
       if (seatIds.length === 0) return;
 
-      // Release only seats still expired at UPDATE time so we don't clear a newer hold.
+      // only release if still expired at UPDATE time so we don't clobber a fresh hold
       const releasedSeats = await prisma.$queryRaw<Array<{ seatId: string; showId: string | null }>>`
         UPDATE "EventSeat"
         SET
@@ -46,7 +46,7 @@ export function startHoldExpiryWorker(): Worker {
         logger.info(`No expired seats found for job ${job.id} (already confirmed, released, or renewed)`);
       }
 
-      // Reschedule if the job woke early or the hold was extended after queueing.
+      // re-queue if the job woke slightly early or the user extended their hold
       const activeSeats = await prisma.eventSeat.findMany({
         where: {
           eventId,

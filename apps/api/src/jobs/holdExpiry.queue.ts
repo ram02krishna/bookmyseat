@@ -8,6 +8,7 @@ export interface HoldExpiryData {
   userId: string;
 }
 
+// Queue for releasing seats when a hold expires (keeps last 100 failed jobs)
 export const holdExpiryQueue = new Queue<HoldExpiryData>('hold-expiry-queue', {
   connection: redisConnection,
   defaultJobOptions: {
@@ -16,6 +17,7 @@ export const holdExpiryQueue = new Queue<HoldExpiryData>('hold-expiry-queue', {
   },
 });
 
+// Schedule a delayed job to release seats later; ignore Redis errors since periodic cleanup still runs
 export async function scheduleHoldExpiry(data: HoldExpiryData, delayMs: number) {
   try {
     const job = await holdExpiryQueue.add('expire-seats', data, {

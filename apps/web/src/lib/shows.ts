@@ -1,12 +1,9 @@
-/**
- * Show-timing helpers shared by the "New event" form and the "Edit event" page, so a cinema's
- * showtimes are validated and converted exactly the same way in both places.
- */
+// shared showtime validation/conversion used by both New Event and Edit Event forms
 
 export type TierKey = 'VIP' | 'PREMIUM' | 'STANDARD';
 export type TierPricing = Partial<Record<TierKey, number>>;
 
-/** A show as the UI handles it. `pricing` is in paise, like the API. */
+// UI show item (pricing in paise, matching the API)
 export interface ShowTimingItem {
   id: string;
   startsAt: string;
@@ -20,7 +17,7 @@ export interface ShowTimingItem {
   revenueCents?: number;
 }
 
-/** Text-input state of the add / edit show form (rupees, local date-time). */
+// form input state (rupees, local datetime)
 export interface ShowFormValues {
   startsAt: string;
   vip: string;
@@ -28,10 +25,10 @@ export interface ShowFormValues {
   standard: string;
 }
 
-/** Used only when the organizer has not picked a price yet (matches the cinema template). */
+// fallback prices matching the cinema template when none are set yet
 export const CINEMA_DEFAULT_RUPEES = { vip: '1200', premium: '700', standard: '400' };
 
-/** `<input type="datetime-local">` wants local time, not UTC. */
+// datetime-local expects local time, not UTC
 export function toLocalInput(iso: string | Date): string {
   const d = new Date(iso);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -67,7 +64,7 @@ export interface ValidatedShow {
   pricing: Required<TierPricing>; // paise
 }
 
-/** Validate one show form; `otherShows` excludes the show being edited for duplicate-time checks. */
+// validates a show form; otherShows excludes the show being edited for duplicate-time checks
 export function validateShowForm(values: ShowFormValues, otherShows: Array<{ startsAt: string }>, now = Date.now()): ValidatedShow {
   if (!values.startsAt) throw new Error('Pick a date and time for the show.');
   const when = new Date(values.startsAt);
@@ -90,7 +87,7 @@ export function sortShows<T extends { startsAt: string }>(shows: T[]): T[] {
   return [...shows].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
 }
 
-/** The prices a new show should start from: the most recently added one, else the cinema defaults. */
+// default prices for a new show: most recently added show, or cinema defaults
 export function latestShowPricing(shows: ShowTimingItem[]): TierPricing | undefined {
   for (let i = shows.length - 1; i >= 0; i--) {
     if (shows[i]?.pricing) return shows[i]!.pricing!;

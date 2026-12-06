@@ -78,7 +78,7 @@ export const PricingSchema = z
   .strict();
 export type PricingInput = z.infer<typeof PricingSchema>;
 
-/** Accepts an HTTP(S) URL, or '' / null to clear it. */
+// accepts an HTTP(S) URL, or '' / null to clear it
 const nullableHttpUrlSchema = (label: string) =>
   z.union([
     z.literal('').transform(() => null),
@@ -101,7 +101,7 @@ const nullableTextSchema = (max: number, label: string) =>
     z.null(),
   ]);
 
-/** Cinema events are the only ones with independent show timings. */
+// only cinema events support multiple independently-priced showtimes
 export const CINEMA_VENUE_TYPE = 'THEATER_DOLBY' as const;
 export const isCinemaVenueType = (type: string | null | undefined): boolean => type === CINEMA_VENUE_TYPE;
 
@@ -115,7 +115,7 @@ export const UpdateShowSchema = z
   .object({
     startsAt: z.string().datetime('Must be a valid ISO datetime string').optional(),
     pricing: PricingSchema.optional(),
-    /** Must be true to move a show with sold tickets (emails ticket holders). */
+    // must be true to move a show that already has sold tickets (emails holders)
     confirm: z.boolean().optional(),
   })
   .refine((v) => v.startsAt !== undefined || v.pricing !== undefined, {
@@ -130,7 +130,7 @@ export const CreateEventSchema = z
     category: z.string().trim().max(50).optional(),
     title: z.string().trim().min(2, 'Event title is required').max(150, 'Title must be at most 150 characters'),
     description: z.string().trim().max(5000, 'Description must be at most 5000 characters').optional(),
-    /** Required for non-cinema venues; cinemas derive startsAt from their earliest show. */
+    // required for non-cinema venues; cinemas derive startsAt from their earliest show
     startsAt: z.string().datetime('Must be a valid ISO datetime string').optional(),
     location: nullableTextSchema(300, 'Location').optional(),
     imageUrl: nullableHttpUrlSchema('Image').optional(),
@@ -163,7 +163,7 @@ export const CreateEventSchema = z
     const cinema = isCinemaVenueType(val.venueType) || val.category?.toUpperCase() === 'CINEMA';
     const shows = val.shows ?? [];
     if (cinema) {
-      // Legacy clients sent a single `startsAt`; accept it as the one and only show.
+      // legacy clients sent a single startsAt; treat it as the only show
       if (shows.length === 0 && !val.startsAt) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -213,9 +213,9 @@ export const UpdateEventSchema = z
     trailerUrl: nullableHttpUrlSchema('Trailer').optional(),
     pricing: PricingSchema.optional(),
     totalSeats: seatCountSchema.optional(),
-    /** Optimistic lock timestamp to prevent overwriting concurrent edits. */
+    // optimistic lock timestamp to avoid overwriting concurrent edits
     expectedUpdatedAt: z.string().datetime().optional(),
-    /** Must be true to save changes affecting existing ticket holders. */
+    // must be true when changes affect customers who already bought tickets
     confirm: z.boolean().optional(),
   })
   .strict();

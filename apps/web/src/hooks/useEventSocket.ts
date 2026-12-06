@@ -42,11 +42,11 @@ export function useEventSocket(eventId: string, currentShowId?: string | null) {
       socket.emit('join:event', eventId);
     };
 
-    // 'connect' fires on the first connection and on every reconnect, so this covers both
+    // 'connect' fires on initial connect and every reconnect
     if (socket.connected) joinRoom();
     socket.on('connect', joinRoom);
 
-    // Anything that happened while we were disconnected was missed, so refetch on reconnect
+    // refetch missed updates after a disconnect
     const handleReconnect = () => {
       queryClient.invalidateQueries({ queryKey: ['events', eventId] });
     };
@@ -68,7 +68,7 @@ export function useEventSocket(eventId: string, currentShowId?: string | null) {
       queryClient.invalidateQueries({ queryKey: ['events', eventId, 'seats'] });
     };
 
-    // The organizer edited the event (capacity, prices, date...): reload the seat map and listings
+    // organizer changed details, capacity, or pricing -> reload seat map & listings
     const onEventUpdated = () => {
       queryClient.invalidateQueries({ queryKey: ['events', eventId] });
       queryClient.invalidateQueries({ queryKey: ['events'], exact: true });

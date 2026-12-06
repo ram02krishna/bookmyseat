@@ -21,21 +21,17 @@ import {
 export type { ShowTimingItem } from '@/lib/shows';
 
 export interface ShowManagerProps {
-  /** `live` persists directly to the API; `draft` edits parent state until publish. */
+  // live hits the API immediately; draft keeps shows in parent state until publish
   mode?: 'live' | 'draft';
-  /** Required in live mode. */
   eventId?: string;
   shows: ShowTimingItem[];
-  /** Draft mode: receives the new list after every add / edit / remove. */
   onChange?: (shows: ShowTimingItem[]) => void;
-  /** Live mode: called after the server accepted a change (refetch the event). */
   onUpdated?: () => void;
-  /** Prices (paise) a new show starts from. Defaults to the most recently added show. */
+  // default prices in paise (falls back to latest show)
   defaultPrices?: TierPricing;
   title?: string;
   subtitle?: string;
   buttonLabel?: string;
-  /** `section` is a standalone card; `inline` sits inside another form card. */
   variant?: 'section' | 'inline';
   disabled?: boolean;
 }
@@ -258,7 +254,7 @@ export function ShowManager({
       {isFormOpen && (
         <div
           className="space-y-4 rounded-lg border border-accent/30 bg-accent-soft/40 p-4"
-          // Enter saves the showtime instead of submitting the page form this component may sit in
+          // keep Enter from submitting the outer event form when editing a showtime
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
               e.preventDefault();

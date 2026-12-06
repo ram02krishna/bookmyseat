@@ -98,7 +98,7 @@ export function Navbar() {
             aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             className="btn btn-ghost !p-2 min-h-[38px] min-w-[38px]"
           >
-            {/* Render a neutral icon until mounted so server and client markup match */}
+            {/* render a neutral icon until mounted to avoid SSR/client hydration mismatch */}
             {mounted && theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 

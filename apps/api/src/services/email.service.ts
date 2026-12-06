@@ -19,10 +19,10 @@ export interface SendTicketsEmailParams {
   }>;
 }
 
-// Resend's shared sandbox sender; replace it by setting RESEND_FROM_EMAIL to an address on a verified domain.
+// Resend sandbox sender; override with RESEND_FROM_EMAIL once a domain is verified
 const DEFAULT_FROM_EMAIL = 'SeatLock <onboarding@resend.dev>';
 
-/** Where "View my tickets" links point: CLIENT_TICKETS_URL, else the first allowed frontend origin. */
+// falls back to the first origin in CLIENT_URL when CLIENT_TICKETS_URL isn't set
 function ticketsUrl(): string {
   if (config.CLIENT_TICKETS_URL) return config.CLIENT_TICKETS_URL;
   const origin = config.CLIENT_URL.split(',')[0]?.trim().replace(/\/$/, '') || 'http://localhost:3000';
@@ -416,7 +416,7 @@ export async function sendTicketConfirmationEmail(params: SendTicketsEmailParams
     const recipient = overrideEmail || (toEmail.endsWith('@example.com') ? 'delivered@resend.dev' : toEmail);
     const fromEmail = ticketsSender();
 
-    // Omit attachments so email clients render the QR inline via URL without download bars.
+    // no attachments so Gmail/clients render the QR inline via URL without download bars
     const result = await resend.emails.send({
       from: fromEmail,
       to: recipient,
@@ -483,7 +483,7 @@ export async function sendOtpEmail(params: SendOtpEmailParams): Promise<SendEmai
     footerHtml: `If you didn’t request this code, you can safely ignore this email.<br />Never share this code with anyone.<br />&copy; SeatLock &middot; All rights reserved`,
   });
 
-  // Never log OTPs in production; dev logs mirror the devOtp field returned to the local UI.
+  // never log OTPs in prod; local dev matches devOtp returned to the UI
   if (config.NODE_ENV !== 'production') {
     logger.info(`[Auth OTP] Verification code for ${toEmail} (${purpose}): ${otp}`);
   }
@@ -540,7 +540,6 @@ export interface SendEventUpdatedEmailParams {
   changes: string[];
 }
 
-/** Tells ticket holders that the date or place of an event they booked has changed. */
 export async function sendEventUpdatedEmail(params: SendEventUpdatedEmailParams) {
   const { toEmail, eventTitle, startsAt, venueName, location, changes } = params;
   const viewTicketsUrl = ticketsUrl();

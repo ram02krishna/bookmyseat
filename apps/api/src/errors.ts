@@ -3,7 +3,7 @@ import { logger } from './logger';
 
 export class AppError extends Error {
   statusCode: number;
-  /** Extra machine-readable fields merged into the JSON error body (e.g. `code`, `impact`). */
+  // extra machine-readable fields merged into the JSON error (e.g. code, impact)
   details?: Record<string, unknown>;
 
   constructor(statusCode: number, message: string, details?: Record<string, unknown>) {
@@ -28,7 +28,7 @@ export function errorHandler(
     return res.status(err.statusCode).json({ ...(err.details ?? {}), error: err.message });
   }
 
-  // Surface body-parser JSON/size errors as 4xx client errors
+  // turn body-parser JSON/size errors into 4xx instead of 500
   const parserError = err as Error & { status?: number; type?: string };
   if (parserError.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Invalid JSON in request body' });

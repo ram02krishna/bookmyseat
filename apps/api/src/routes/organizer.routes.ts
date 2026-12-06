@@ -162,7 +162,7 @@ organizerRouter.delete(
 // Overview stats for organizer dashboard
 organizerRouter.get('/stats', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    // Everything on the dashboard is scoped to the signed-in organizer's own events
+    // scope dashboard stats to this organizer's own events
     const organizerId = req.user!.userId;
     const totalEvents = await prisma.event.count({ where: { organizerId } });
     const totalVenues = (
@@ -188,7 +188,7 @@ organizerRouter.get('/stats', async (req: Request, res: Response, next: NextFunc
     });
     const ownedIds = events.map((e) => e.id);
 
-    // Aggregate in SQL; expired holds count as open seats.
+    // aggregate in SQL (expired holds count as open)
     const seatStats = await prisma.$queryRaw<
       Array<{ eventId: string; total: bigint; sold: bigint; held: bigint; revenue: bigint | null }>
     >`
@@ -435,7 +435,7 @@ organizerRouter.post(
   validateBody(CreateStaffSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      // Login looks up accounts by lowercased email.
+      // login looks up lowercased emails
       const email = String(req.body.email).trim().toLowerCase();
       const { password } = req.body;
 

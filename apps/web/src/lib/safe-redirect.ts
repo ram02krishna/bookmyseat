@@ -1,7 +1,4 @@
-/**
- * Only allow same-site relative paths as post-login redirect targets.
- * Blocks protocol-relative, absolute, backslash-based, and control-character redirects.
- */
+// only allow same-site relative paths for post-login redirects (blocks //, backslashes, control chars)
 export function safeRedirect(target: string | null | undefined, fallback = '/'): string {
   if (!target) return fallback;
 

@@ -144,7 +144,7 @@ export default function EventSeatMapPage({ params }: EventPageProps) {
     }
   }, [data?.showId, data?.show?.startsAt, activeShowId, setShowId]);
 
-  // Sync active server holds into the cart across reloads and tabs.
+  // sync active server holds into the cart across reloads and tabs
   useEffect(() => {
     if (!data?.seats || isFetching) return;
 
@@ -171,7 +171,7 @@ export default function EventSeatMapPage({ params }: EventPageProps) {
         data.show?.startsAt,
       );
     } else if (cartEventId === eventId && heldSeatIds.length > 0 && (!cartShowId || cartShowId === activeShowId)) {
-      // Clear stale local hold if the server no longer has it.
+      // clear stale local hold if the server no longer has it
       clearHold();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

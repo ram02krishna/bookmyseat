@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').trim().replace(/\/+$/, '');
 
-/** Shows a wake-up notice if the free-tier API takes >2.5s to respond. */
+// shows a wake-up notice if the free-tier API takes >2.5s to respond
 export function BackendBanner() {
   const queryClient = useQueryClient();
   const [slow, setSlow] = useState(false);

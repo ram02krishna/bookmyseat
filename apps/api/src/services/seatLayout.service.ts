@@ -3,10 +3,7 @@ import type { VenueType } from '@repo/shared';
 import { AppError } from '../errors';
 import { getVenueTemplate } from './venueTemplates.service';
 
-/**
- * Pure capacity-driven seat layout generator (no DB access).
- * Converts total capacity and optional tier/row overrides into seats with x/y coordinates.
- */
+// pure capacity-driven seat layout generator (no DB access)
 
 export const TIER_ORDER = ['VIP', 'PREMIUM', 'STANDARD'] as const;
 
@@ -32,7 +29,7 @@ export interface SeatGridConfig {
   seatsPerRow: number;
   seatSpacing: number;
   rowSpacing: number;
-  /** Extra horizontal gap in the middle of every row (centre aisle / runway). 0 = none. */
+  // center aisle/runway gap in px (0 = none)
   aisleGap: number;
   cx: number;
   firstRowY: number;
@@ -49,7 +46,7 @@ export interface ExistingSeat {
   tier: string;
 }
 
-/** 0 -> A, 25 -> Z, 26 -> AA ... */
+// 0 -> A, 25 -> Z, 26 -> AA
 export function rowLabel(index: number): string {
   let n = index;
   let out = '';
@@ -60,7 +57,7 @@ export function rowLabel(index: number): string {
   return out;
 }
 
-/** Inverse of rowLabel. Returns -1 for labels that are not A-Z sequences. */
+// inverse of rowLabel (-1 for non A-Z labels)
 export function rowIndexOf(label: string): number {
   if (!/^[A-Z]+$/.test(label)) return -1;
   let n = 0;
@@ -206,7 +203,7 @@ function groupByRow<T extends { row: string }>(seats: T[]): Map<string, T[]> {
   return rows;
 }
 
-/** Grid settings for an existing venue: the stored config for generated layouts, a best guess for legacy ones. */
+// use stored layout config when present, otherwise infer from existing seats
 export function gridConfigFor(layout: any, existing: ExistingSeat[]): SeatGridConfig {
   const stored = layout?.config as Partial<SeatGridConfig> | undefined;
   if (stored && Number.isFinite(stored.seatsPerRow) && Number.isFinite(stored.cx) && Number.isFinite(stored.seatSpacing)) {
@@ -239,7 +236,7 @@ export function gridConfigFor(layout: any, existing: ExistingSeat[]): SeatGridCo
   };
 }
 
-/** Append `add` seats to the rear tier without moving or renumbering existing seats. */
+// append `add` seats to the back tier without moving or renumbering existing seats
 export function planExtension(existing: ExistingSeat[], layout: any, add: number): PlannedSeat[] {
   if (add <= 0) return [];
   if (existing.length === 0) throw new AppError(400, 'This venue has no seats to extend');
@@ -251,7 +248,7 @@ export function planExtension(existing: ExistingSeat[], layout: any, add: number
 
   const out: PlannedSeat[] = [];
 
-  // Fill open slots in the rear row first when grid positions are known.
+  // fill gaps in the back row first if grid slots are known
   const rearRow = rows.get(rear.row) ?? [];
   if (layout?.generated && rearRow.length < cfg.seatsPerRow) {
     const used = new Set(rearRow.map((s) => s.number));
@@ -289,11 +286,11 @@ export function planExtension(existing: ExistingSeat[], layout: any, add: number
 }
 
 export interface ShrinkCandidate extends ExistingSeat {
-  /** Sold or currently held: must never be removed. */
+  // sold or held — never remove
   protected: boolean;
 }
 
-/** Ids of the seats to remove: rear-most, highest-numbered unprotected seats first. */
+// remove back-row, highest-numbered unprotected seats first
 export function planShrink(seats: ShrinkCandidate[], remove: number): string[] {
   if (remove <= 0) return [];
   const removable = seats
@@ -315,7 +312,7 @@ export function planShrink(seats: ShrinkCandidate[], remove: number): string[] {
   return removable.slice(0, remove).map((s) => s.id);
 }
 
-/** Recompute layout metadata after seats were added or removed. */
+// update capacity/height metadata after seat changes
 export function refreshLayoutMeta(layout: any, seats: Array<{ y: number; tier: string }>, capacity: number) {
   const base = layout && typeof layout === 'object' ? { ...layout } : {};
   const maxY = seats.length ? Math.max(...seats.map((s) => s.y)) : 0;

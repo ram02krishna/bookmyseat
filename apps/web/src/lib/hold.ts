@@ -13,7 +13,7 @@ interface ServerSeat {
   holdExpiresAt: string | null;
 }
 
-/** The seats the signed-in user currently holds (and when the earliest hold lapses), per the server. */
+// returns active seats held by this user and the earliest hold expiry
 export function deriveMyHold(seats: ServerSeat[] | undefined): { seats: SeatItem[]; expiresAt: string } | null {
   if (!seats) return null;
   const now = Date.now();

@@ -274,7 +274,7 @@ export default function MyTicketsPage() {
       setCopiedId(id);
       setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 2000);
     } catch {
-      // Clipboard blocked (insecure context); the code is still visible in the QR dialog
+      // clipboard blocked (non-HTTPS); code is still visible in the QR dialog
     }
   }
 

@@ -29,14 +29,14 @@ const COOKIE_OPTIONS = {
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
-// Cryptographically secure 6-digit code (Math.random is predictable)
+// use crypto.randomInt instead of Math.random for OTPs
 function generateOtp(): string {
   return crypto.randomInt(100000, 1000000).toString();
 }
 
 const MAX_OTP_ATTEMPTS = 5;
 
-// Constant-time dummy hash to keep login timing consistent for unknown emails.
+// dummy hash so unknown-email logins take roughly the same time as real ones
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
 
 function codesMatch(a: string, b: string): boolean {
@@ -45,7 +45,7 @@ function codesMatch(a: string, b: string): boolean {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-/** Discard the OTP after MAX_OTP_ATTEMPTS failed guesses. */
+// drop the OTP after too many wrong guesses
 async function registerFailedAttempt(codeKey: string): Promise<void> {
   const attemptsKey = `${codeKey}:attempts`;
   const attempts = await redisConnection.incr(attemptsKey);
@@ -57,7 +57,7 @@ async function registerFailedAttempt(codeKey: string): Promise<void> {
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
 const codeSendLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, message: 'Too many codes requested. Try again in a few minutes.' });
-// Only throttle credential routes; /me and /logout are polled by the UI.
+// skip rate limiting on /me and /logout since the UI polls them constantly
 authRouter.use((req, res, next) =>
   req.method === 'GET' || req.path === '/logout' ? next() : authLimiter(req, res, next),
 );

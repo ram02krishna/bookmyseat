@@ -31,9 +31,9 @@ interface EditData {
     venueName: string;
     venueType: string;
   };
-  /** Cinema events are scheduled by their shows, not by a single start time or price list. */
+  // cinemas with shows manage schedule and pricing per show
   isCinema: boolean;
-  /** True for every cinema, including older ones that have no show timings yet. */
+  // true for any cinema, including legacy ones with no shows yet
   canManageShows: boolean;
   shows?: ShowTimingItem[];
   seating: {
@@ -96,7 +96,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     PREMIUM: '',
     STANDARD: '',
   });
-  // Populate from server once so show edits (which bump updatedAt) don't wipe unsaved form changes.
+  // only fill from server once so show edits (which bump updatedAt) don't wipe unsaved edits
   const [formReady, setFormReady] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -130,7 +130,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  /** Only the fields that differ from what is saved. */
+  // only include fields that actually changed
   const diff = useMemo(() => {
     if (!data) return { payload: {} as Record<string, unknown>, labels: [] as string[], error: null as string | null };
     const payload: Record<string, unknown> = {};

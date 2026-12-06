@@ -209,7 +209,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
   const flashTimer = useRef<number | undefined>(undefined);
   const mapScrollRef = useRef<HTMLDivElement>(null);
 
-  // Mouse drag-to-pan uses refs to avoid re-renders; touch uses native pan-x/pan-y scrolling.
+  // mouse drag-to-pan uses refs to avoid re-renders; touch uses native pan-x/pan-y scrolling
   const isMouseDownRef = useRef(false);
   const isDraggingRef = useRef(false);
   const justDraggedRef = useRef(false);
@@ -299,13 +299,13 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
     [selectedIds, heldIds],
   );
 
-  // If someone else takes a seat while it is sitting in the cart, say so and drop it.
+  // drop seats from local cart if another user grabbed them first
   const seatById = useMemo(() => new Map(seats.map((s) => [s.id, s])), [seats]);
   useEffect(() => {
     if (heldSeatIds.length > 0 || selectedSeats.length === 0) return;
     const lost = selectedSeats.filter((sel) => {
       const live = seatById.get(sel.id);
-      // A seat that no longer exists was deleted by the organizer (capacity reduced)
+      // missing seat means organizer shrunk capacity
       return !live || live.status === 'SOLD' || (live.status === 'HELD' && !live.isHeldByMe);
     });
     if (lost.length === 0) return;
@@ -318,7 +318,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
 
   const handleSeatActivate = useCallback(
     (seat: SeatData) => {
-      // Ignore click after a mouse drag (touch pans don't emit click).
+      // ignore click right after a mouse drag (touch pans don't emit click)
       if (isDraggingRef.current || justDraggedRef.current) return;
       setActiveSeat(seat);
       const kind = kindOf(seat);
@@ -358,7 +358,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
     const y0 = stage.y - 18;
     const y1 = maxY + 46;
 
-    // Tier blocks, top to bottom, for the section captions
+    // tier bounding boxes for section headers
     const tiers = new Map<string, { minX: number; maxX: number; minY: number; available: number; minPrice: number }>();
     for (const s of seats) {
       const t = tiers.get(s.tier) ?? { minX: s.x, maxX: s.x, minY: s.y, available: 0, minPrice: s.price };
@@ -371,7 +371,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
     }
     const orderedTiers = Array.from(tiers.entries()).sort((a, b) => a[1].minY - b[1].minY);
 
-    // Row labels sit beside the first and last seat of each row (rows can curve)
+    // row labels sit outside the first and last seat of each row (handles curved rows)
     const rows = new Map<string, { left: SeatData; right: SeatData }>();
     for (const s of seats) {
       const r = rows.get(s.row);
@@ -387,7 +387,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
 
   const hasSeats = seats.length > 0;
 
-  // Center the seat map horizontally on mount and zoom so mobile and small screen users see the stage right away
+  // center seat map horizontally on mount/zoom so the screen/stage is visible first
   useEffect(() => {
     const center = () => {
       if (mapScrollRef.current) {
@@ -496,7 +496,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
         </div>
       </div>
 
-      {/* Map. Zoom changes the drawn size, so scrolling extents stay correct. */}
+      {/* zooming changes the SVG size so scroll bounds stay accurate */}
       <div
         ref={mapScrollRef}
         onPointerDown={handlePointerDown}
@@ -516,7 +516,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
           aria-label="Seat map"
           style={{
             width: `${zoom * 100}%`,
-            // Wider maps (more seats per row) get more room so seats stay a tappable size
+            // give wide maps enough min-width so seats stay tappable
             minWidth: `${Math.round(Math.max(680, (x1 - x0) * 0.8) * zoom)}px`,
             height: 'auto',
             display: 'block',
@@ -639,7 +639,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
         </svg>
       </div>
 
-      {/* Strip: details never push the page around */}
+      {/* fixed-height status strip so hover details don't shift the layout */}
       <div className="mt-3 flex min-h-[44px] flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-4 rounded-lg bg-sunken/70 px-3.5 sm:px-4 py-2.5 text-[12px] sm:text-[13px]" aria-live="polite">
         {flash ? (
           <p className="font-medium text-danger">{flash}</p>

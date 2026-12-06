@@ -36,7 +36,7 @@ ordersRouter.post(
   }
 );
 
-// Bounded cache so long-running processes don't accumulate every QR ever viewed.
+// cap QR cache size so memory doesn't grow forever in long-running processes
 const QR_CACHE_MAX = 500;
 const qrCache = new Map<string, string>();
 

@@ -10,7 +10,7 @@ import { useCountdown, formatClock } from '@/hooks/useCountdown';
 
 export interface ActiveHoldInfo {
   eventId: string;
-  /** Set for cinema holds: the show the seats were held for. */
+  // set for cinema holds (tracks which show the seats belong to)
   showId?: string | null;
   showStartsAt?: string | null;
   eventTitle: string;
@@ -39,7 +39,7 @@ export function ActiveHoldBanner({ hold, onReleased }: ActiveHoldBannerProps) {
   const [isReleasing, setIsReleasing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Sync server holds into the cart; keyed by content since the query polls on an interval.
+  // sync server hold into cart; keyed on content since the query polls on an interval
   const holdKey = `${hold.eventId}|${hold.showId ?? ''}|${hold.holdExpiresAt}|${hold.seats.map((s) => s.id).join(',')}`;
   useEffect(() => {
     if (hold.seats.length === 0) return;

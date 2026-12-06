@@ -49,7 +49,7 @@ export async function ensureDefaultOrganizer() {
   }
 }
 
-/** Events created before ownership existed (or whose organizer was deleted) go to a live organizer. */
+// adopt any ownerless legacy events
 async function assignOrphanEvents(organizerId: string) {
   const { count } = await prisma.event.updateMany({
     where: { organizerId: null },

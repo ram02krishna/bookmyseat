@@ -51,7 +51,7 @@ export function CinemaShowSelector({
 }: CinemaShowSelectorProps) {
   const { dateKeys, showsByDate } = useMemo(() => {
     const map = new Map<string, ShowWithStats[]>();
-    // Sorted up front, so the shows within every date are in order too (morning to night)
+    // sort upfront so shows within each date are morning-to-night
     const sortedShows = [...shows].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
     for (const show of sortedShows) {
       const d = new Date(show.startsAt);
@@ -125,7 +125,7 @@ export function CinemaShowSelector({
                 type="button"
                 onClick={() => {
                   setSelectedDate(key);
-                  // Auto-select first available show on that date if current is not in that date
+                  // auto-select first available show when switching dates
                   const showsOnDate = showsByDate.get(key) || [];
                   const firstAvail = showsOnDate.find((s) => !s.soldOut && new Date(s.startsAt).getTime() > Date.now()) || showsOnDate[0];
                   if (firstAvail && firstAvail.id !== selectedShowId) {

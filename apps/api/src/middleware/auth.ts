@@ -39,7 +39,7 @@ export function attachUser(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
-/** Loads the user behind the token and refreshes `req.user.role` from the database. */
+// refresh role from DB so stale JWT claims don't stick around
 async function loadCurrentUser(req: Request, res: Response) {
   const user = await prisma.user.findUnique({
     where: { id: req.user!.userId },
@@ -77,7 +77,7 @@ export function requireRole(allowedRoles: Role[]) {
       return next(new AppError(401, 'Authentication required'));
     }
 
-    // requireAuth already refreshed req.user.role from the DB (JWT role may be stale).
+    // role was already refreshed by requireAuth
     if (!allowedRoles.includes(req.user.role)) {
       return next(new AppError(403, 'Permission denied'));
     }

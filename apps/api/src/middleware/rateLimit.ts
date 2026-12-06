@@ -6,7 +6,7 @@ interface Bucket {
   resetAt: number;
 }
 
-/** In-memory fixed-window rate limiter per IP and route (per API process). */
+// simple per-process fixed-window limiter (keyed by IP + route)
 export function rateLimit(options: { windowMs: number; max: number; message?: string }) {
   const buckets = new Map<string, Bucket>();
 

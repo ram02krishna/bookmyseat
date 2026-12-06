@@ -35,7 +35,7 @@ async function shutdown() {
   shuttingDown = true;
   logger.info('Shutting down API server...');
 
-  // Safety net in case a connection refuses to close.
+  // force exit if sockets hang during shutdown
   const forceExit = setTimeout(() => process.exit(1), 10000);
   forceExit.unref();
 
@@ -44,7 +44,7 @@ async function shutdown() {
     await worker.close().catch(() => null);
   }
 
-  // Close WebSocket connections before shutting down the HTTP server
+  // drain ws connections first, then close the HTTP server
   io.close(async () => {
     await redisConnection.quit().catch(() => null);
     await prisma.$disconnect().catch(() => null);

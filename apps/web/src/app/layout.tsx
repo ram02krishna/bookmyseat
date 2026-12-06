@@ -20,7 +20,7 @@ export const viewport: Viewport = {
   ],
 };
 
-// Runs before first paint so there is no light/dark flash on load.
+// set theme class before first paint to avoid a light/dark flash
 const themeInit = `
 (function () {
   try {

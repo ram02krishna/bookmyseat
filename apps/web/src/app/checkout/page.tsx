@@ -44,7 +44,7 @@ function CheckoutContent() {
   const [error, setError] = useState<string | null>(null);
   const [lapsed, setLapsed] = useState(false);
 
-  // Keep the same key across retries; only rotate after a definite 4xx rejection.
+  // keep the same key across retries; only rotate after a definite 4xx rejection
   const idempotencyKey = useRef(safeUUID());
 
   const { data: authData, isLoading: authLoading } = useQuery({
@@ -62,7 +62,7 @@ function CheckoutContent() {
     staleTime: 5000,
   });
 
-  // Sync server holds into the cart so reloads and other devices work.
+  // sync server holds into cart so reloads and other devices stay in step
   useEffect(() => {
     if (!eventId || !seatData?.seats) return;
     const hold = deriveMyHold(seatData.seats);
@@ -106,7 +106,7 @@ function CheckoutContent() {
       router.push('/my-tickets?confirmed=1');
     } catch (err: any) {
       if (err instanceof ApiError) {
-        // Only rotate on 4xx client rejections; 5xx may have already committed server-side.
+        // only rotate on 4xx; 5xx may have already committed server-side
         if (err.status >= 400 && err.status < 500 && err.status !== 401) {
           idempotencyKey.current = safeUUID();
         }

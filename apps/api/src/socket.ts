@@ -69,14 +69,14 @@ export function broadcastSeatsSold(eventId: string, data: { seatIds: string[]; s
   }
 }
 
-/** Tells everyone viewing an event that its details or seat layout changed and should be refetched. */
+// tell viewers to refetch when event details or layout change
 export function broadcastEventUpdated(eventId: string) {
   if (io) {
     io.to(`event:${eventId}`).emit('event:updated', { eventId });
   }
 }
 
-/** Tells everyone viewing an event that it was deleted by the organizer. */
+// tell viewers the event was deleted
 export function broadcastEventDeleted(eventId: string) {
   if (io) {
     io.to(`event:${eventId}`).emit('event:deleted', { eventId });

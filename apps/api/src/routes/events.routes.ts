@@ -17,7 +17,7 @@ type ShowWithSeats = Prisma.ShowGetPayload<{
   include: { eventSeats: { select: { status: true; price: true; holdExpiresAt: true } } };
 }>;
 
-/** Per-show availability. A hold that has lapsed but not yet been swept counts as available. */
+// per-show availability (expired holds waiting for cleanup still count as open)
 function withShowStats(shows: ShowWithSeats[], now: Date) {
   return shows.map((s) => {
     const total = s.eventSeats.length;
@@ -47,7 +47,7 @@ eventsRouter.get('/', async (_req: Request, res: Response, next: NextFunction) =
       return res.status(200).json(JSON.parse(cached));
     }
 
-    // Events that have started are hidden unless they still have upcoming showtimes.
+    // hide started events unless they still have upcoming showtimes
     const now = new Date();
     const events = await prisma.event.findMany({
       where: {
@@ -69,7 +69,7 @@ eventsRouter.get('/', async (_req: Request, res: Response, next: NextFunction) =
       orderBy: { startsAt: 'asc' },
     });
 
-    // Aggregate open seats and min price in SQL, excluding past shows and expired holds.
+    // aggregate seat counts and min price in SQL, skipping past shows and expired holds
     const eventIds = events.map((e) => e.id);
     const stats = eventIds.length
       ? await prisma.$queryRaw<Array<{ eventId: string; total: bigint; available: bigint; minPrice: number | null }>>`
@@ -161,7 +161,7 @@ eventsRouter.get('/active-hold', async (req: Request, res: Response, next: NextF
       return res.status(200).json({ hold: null });
     }
 
-    // Defend against legacy multi-event holds by returning only the latest-expiring event.
+    // if legacy rows span multiple events, just return the newest hold
     const latest = heldSeats.reduce((a, b) => (a.holdExpiresAt! >= b.holdExpiresAt! ? a : b));
     const event = latest.event;
     heldSeats = heldSeats.filter((s) => s.eventId === event.id);
@@ -402,7 +402,7 @@ eventsRouter.post(
         showId,
       });
 
-      // Broadcast only seats this user actually released so clients can't spoof others' seats.
+      // only broadcast seats we actually released so clients can't fake someone else's seats
       if (result.releasedSeatIds.length > 0) {
         broadcastSeatsReleased(eventId, { seatIds: result.releasedSeatIds, showId });
       }

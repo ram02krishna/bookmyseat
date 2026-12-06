@@ -21,8 +21,7 @@ export async function apiFetch<T = any>(endpoint: string, options: RequestInit =
   const url = `${API_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
   const headers = new Headers(options.headers);
-  // Only JSON requests need this header. Sending it on every GET triggers avoidable CORS
-  // preflights, and forcing it on FormData would prevent the browser from setting its boundary.
+  // only set Content-Type on string bodies (avoids extra GET preflights and preserves FormData boundaries)
   if (typeof options.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }

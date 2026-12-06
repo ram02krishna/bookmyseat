@@ -114,7 +114,7 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
       let showsPayload: Array<{ startsAt: string; pricing?: ShowTimingItem['pricing'] }> | undefined;
 
       if (isCinema) {
-        // A cinema's schedule and prices come from its showtimes; there is no separate start time.
+        // cinemas derive schedule and prices from showtimes rather than a single start time
         if (shows.length === 0) throw new Error('Add at least one showtime.');
         const now = Date.now();
         for (const s of shows) {

@@ -1,7 +1,4 @@
-/**
- * Sanity checks for the capacity-driven seat layout generator (no database needed).
- * Run with: pnpm --filter api check:layout
- */
+// sanity checks for the seat layout generator (run: pnpm --filter api check:layout)
 import assert from 'node:assert/strict';
 import { buildSeatPlan, planExtension, planShrink, rowLabel, rowIndexOf } from '../src/services/seatLayout.service';
 import { VENUE_TEMPLATES } from '../src/services/venueTemplates.service';

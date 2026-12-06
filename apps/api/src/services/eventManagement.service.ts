@@ -33,7 +33,7 @@ export function assertOwner<T extends { organizerId: string | null }>(
   }
 }
 
-/** An event is a cinema when it was created as one or its layout is the cinema template. */
+// treats an event as cinema if categorized CINEMA or using the cinema template
 export function isCinemaEvent(event: { category: string | null }, layout: any): boolean {
   return event.category?.toUpperCase() === 'CINEMA' || isCinemaVenueType(layout?.type);
 }
@@ -58,10 +58,7 @@ async function loadSeatState(tx: Pick<Tx, 'eventSeat'>, eventId: string): Promis
   return rows;
 }
 
-/**
- * Collapse per-show EventSeat rows into one physical seat entry for capacity/layout edits.
- * A seat is treated as SOLD/HELD if booked or held in any show; `id` becomes the Seat id.
- */
+// collapse per-show EventSeat rows into one physical seat entry (SOLD/HELD in any show locks it)
 export function collapseByPhysicalSeat(
   rows: SeatState[],
   now: number,
@@ -83,7 +80,7 @@ export function collapseByPhysicalSeat(
   return Array.from(bySeat.values());
 }
 
-/** The price new seats in a tier should get when the organizer didn't send one. */
+// pick the most common current price for new seats in this tier
 function currentTierPrice(state: SeatState[], tier: string): number | undefined {
   const inTier = state.filter((s) => s.seat.tier === tier);
   const pool = inTier.filter((s) => s.status !== SeatStatus.SOLD);
@@ -114,7 +111,7 @@ function tierSummary(state: SeatState[], now: number) {
   return Array.from(tiers.values());
 }
 
-/** Clone a shared venue before modifying seats or venue name so other events stay untouched. */
+// clone shared venues before editing seats/name so other events aren't affected
 async function ensurePrivateVenue(tx: Tx, event: { id: string; venueId: string }): Promise<string> {
   const others = await tx.event.count({ where: { venueId: event.venueId, id: { not: event.id } } });
   if (others === 0) return event.venueId;
@@ -154,7 +151,7 @@ const MAX_SHOWS_PER_EVENT = 60;
 
 type PriceMap = Record<string, number>;
 
-/** Fill any missing tier so every show always stores a complete price list. */
+// ensure every show has all 3 tier prices filled in
 function completePricing(partial: Partial<PriceMap> | null | undefined, fallback: PriceMap): PriceMap {
   return {
     VIP: partial?.VIP ?? fallback.VIP!,
@@ -168,7 +165,7 @@ function assertFutureShow(startsAt: Date, label = 'The show timing') {
   if (startsAt.getTime() <= Date.now()) throw new AppError(400, `${label} must be in the future`);
 }
 
-/** The event's own start is always its earliest show, and its capacity is the number of seat rows. */
+// keep event.startsAt synced to earliest show and capacity to total seat rows
 async function syncEventAggregates(tx: Tx, eventId: string) {
   const [first, capacity] = await Promise.all([
     tx.show.findFirst({ where: { eventId }, orderBy: { startsAt: 'asc' }, select: { startsAt: true } }),
@@ -185,7 +182,7 @@ async function lockEvent(tx: Tx, eventId: string) {
   if (locked.length === 0) throw new AppError(404, 'Event not found');
 }
 
-/** Attach legacy showless seats to a default show when the first showtime is added. */
+// backfill legacy showless seats into an initial show when the first showtime is added
 async function adoptLegacySeats(tx: Tx, event: { id: string; startsAt: Date }, fallbackPrices: PriceMap) {
   const legacy = await tx.eventSeat.findMany({
     where: { eventId: event.id, showId: null },
@@ -227,7 +224,7 @@ export async function createEvent(input: CreateEventInput, organizerId: string) 
   };
   const venueName = input.venueName?.trim() || template.defaultName;
 
-  // A cinema's schedule is its show list; every other event has a single start time.
+  // cinemas get their schedule from shows; other events use startsAt
   let showTimings: Array<{ startsAt: Date; pricing: PriceMap }> = [];
   let startsAt: Date;
   if (isCinema) {
@@ -249,11 +246,9 @@ export async function createEvent(input: CreateEventInput, organizerId: string) 
     }
   }
 
-  // Venue, seats, event and its EventSeats are created together so a failure can't leave a
-  // published event with no (or only some) seats.
   return prisma.$transaction(
     async (tx) => {
-      // One venue per event allows per-event capacity without affecting others.
+      // give each event its own venue so capacities stay independent
       const venue = await tx.venue.create({ data: { name: venueName, layout: plan.layout as Prisma.InputJsonValue } });
       const seats = await tx.seat.createManyAndReturn({
         data: plan.seats.map((s) => ({ ...s, venueId: venue.id })),
@@ -315,7 +310,7 @@ export async function getEventForEdit(eventId: string, organizerId: string) {
   const layout = event.venue.layout as any;
   const isCinema = isCinemaEvent(event, layout);
   const rawState = await loadSeatState(prisma, eventId);
-  // Capacity, tiers and layout are about physical seats; a cinema repeats them once per show.
+  // capacity/layout apply to physical seats, not per-show duplicates
   const state = isCinema ? collapseByPhysicalSeat(rawState, now) : rawState;
   const tiers = tierSummary(state, now);
 
@@ -370,13 +365,13 @@ export async function getEventForEdit(eventId: string, organizerId: string) {
       venueName: event.venue.name,
       venueType: layout?.type ?? 'OTHERS',
     },
-    /** Cinema with show timings: its date and prices are edited per show. */
+    // true once shows exist (date and pricing move to the show level)
     isCinema: hasShows,
-    /** Any cinema can manage show timings, including older ones that have none yet. */
+    // true for all cinemas, even legacy ones without shows
     canManageShows: isCinema,
     shows: showStats,
     seating: {
-      // Physical seats (per show for a cinema)
+      // physical seats (per show for cinemas)
       capacity: state.length,
       seatsPerRow,
       sold: soldTickets,
@@ -406,7 +401,7 @@ export interface UpdateEventResult {
     pricing: Array<{ tier: string; price: number; updatedSeats: number; keptSoldSeats: number; keptHeldSeats: number }>;
     changes: string[];
   };
-  /** Set when customers with tickets should be told about a date / venue / location change. */
+  // set when ticket holders should be emailed about a date/venue/location change
   notify: null | {
     changes: string[];
     title: string;
@@ -420,7 +415,7 @@ export interface UpdateEventResult {
 export async function updateEvent(eventId: string, organizerId: string, input: UpdateEventInput): Promise<UpdateEventResult> {
   const result = await prisma.$transaction(
     async (tx) => {
-      // Serialize edits of the same event, then check ownership against the locked row.
+      // lock event row before checking ownership and applying edits
       await lockEvent(tx, eventId);
 
       const event = await tx.event.findUnique({ where: { id: eventId }, include: { venue: true } });
@@ -432,7 +427,7 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
       const shows = isCinema ? await tx.show.findMany({ where: { eventId }, orderBy: { startsAt: 'asc' } }) : [];
       const useShows = isCinema && shows.length > 0;
 
-      // Cinemas with shows manage date/pricing per show; legacy showless cinemas edit on the event.
+      // cinemas with shows manage dates/prices per show; legacy ones still edit here
       if (useShows && (input.startsAt !== undefined || input.pricing !== undefined)) {
         throw new AppError(
           400,
@@ -513,7 +508,7 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
           select: { id: true, tier: true },
         });
         if (useShows) {
-          // New physical seats appear in every show, at that show's own price for the tier.
+          // add new seats across every show using that show's tier price
           const rows = shows.flatMap((show) => {
             const showPrices = (show.pricing ?? {}) as Partial<PriceMap>;
             const fallback = currentTierPrice(rawState.filter((r) => r.showId === show.id), fallbackTier);
@@ -536,7 +531,7 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
           state.map((s) => ({ ...s.seat, id: s.id, protected: isProtected(s, now) })),
           remove,
         );
-        // Guarded delete: roll back the transaction if a seat was booked concurrently.
+        // roll back if a seat was grabbed between planning and delete
         let deleted: number;
         let expected: number;
         let physicalSeatIds: string[];
@@ -597,7 +592,7 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
         });
       }
       if (seatsAdded || seatsRemoved) {
-        // Each show keeps its own seat count in step with the venue.
+        // keep each show's totalSeats in sync with the venue
         for (const show of shows) {
           await tx.show.update({ where: { id: show.id }, data: { totalSeats: finalState.length } });
         }
@@ -645,12 +640,12 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
           ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
           ...(input.trailerUrl !== undefined ? { trailerUrl: input.trailerUrl } : {}),
           ...(newStart ? { startsAt: newStart } : {}),
-          // Always the number of seat rows (all shows included for a cinema)
+          // total EventSeat rows across all shows
           capacity: finalRaw.length,
         },
       });
 
-      // Capacity counter, seat rows and the seat map must agree.
+      // sanity check: capacity counter must match actual EventSeat rows
       const actual = await tx.eventSeat.count({ where: { eventId } });
       if (actual !== updatedEvent.capacity) {
         throw new AppError(500, 'Seat count mismatch after update; no changes were saved');
@@ -744,7 +739,7 @@ export async function deleteEvent(eventId: string, organizerId: string) {
       where: { id: eventId },
     });
 
-    // Clean up the venue and its seats if no other event uses it.
+    // drop venue & seats if no other event still points to them
     const otherEventsCount = await tx.event.count({
       where: { venueId: event.venueId },
     });
@@ -757,7 +752,7 @@ export async function deleteEvent(eventId: string, organizerId: string) {
   });
 }
 
-/** Shared guard: the event must be the organizer's own, a cinema, and still open for changes. */
+// lock cinema event and verify it's still editable
 async function loadCinemaForShowChange(tx: Tx, eventId: string, organizerId: string) {
   await lockEvent(tx, eventId);
   const event = await tx.event.findUnique({ where: { id: eventId }, include: { venue: true } });
@@ -786,7 +781,7 @@ export async function createShow(
       const template = getVenueTemplate((event.venue.layout as any)?.type);
       const recommended = template.recommendedPricing as PriceMap;
 
-      // New shows inherit the latest show's prices unless the organizer sets their own.
+      // inherit pricing from the most recent show unless overridden
       const latest = await tx.show.findFirst({ where: { eventId }, orderBy: { createdAt: 'desc' } });
       const inherited = completePricing((latest?.pricing ?? null) as Partial<PriceMap> | null, recommended);
 
@@ -800,7 +795,7 @@ export async function createShow(
         throw new AppError(409, 'A show is already scheduled at that date and time');
       }
 
-      // The physical seats of this event (not the whole venue: older data could share venues).
+      // query seats via eventSeats in case legacy data shared a venue
       let seats = await tx.seat.findMany({
         where: { eventSeats: { some: { eventId } } },
         select: { id: true, tier: true },
@@ -883,7 +878,7 @@ export async function updateShow(
         const recommended = getVenueTemplate((event.venue.layout as any)?.type).recommendedPricing as PriceMap;
         const current = completePricing((show.pricing ?? null) as Partial<PriceMap> | null, recommended);
         data.pricing = completePricing(input.pricing, current);
-        // Only seats nobody has bought or is holding right now take the new price.
+        // only reprice seats that aren't sold or actively held
         for (const tier of PRICING_TIERS) {
           const price = input.pricing[tier];
           if (price === undefined) continue;
@@ -932,7 +927,7 @@ export async function deleteShow(eventId: string, showId: string, organizerId: s
         throw new AppError(404, 'Show not found');
       }
 
-      // Never wipe out tickets customers have paid for.
+      // block deleting shows that already have sold tickets
       const sold = await tx.eventSeat.count({ where: { showId, status: SeatStatus.SOLD } });
       if (sold > 0) {
         throw new AppError(
@@ -956,7 +951,7 @@ export async function deleteShow(eventId: string, showId: string, organizerId: s
         });
       }
 
-      // Only unfinished orders can remain on a show with no sold seats.
+      // only unconfirmed orders can exist when sold === 0
       await tx.order.deleteMany({ where: { showId, status: { not: 'CONFIRMED' } } });
       await tx.eventSeat.deleteMany({ where: { showId } });
       await tx.show.delete({ where: { id: showId } });

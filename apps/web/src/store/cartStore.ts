@@ -41,7 +41,7 @@ export const useCartStore = create<CartState>()(
       setEventId: (eventId) => {
         const { eventId: currentEventId, heldSeatIds, holdExpiresAt } = get();
 
-        // Cart is scoped to the active event; server holds remain persisted and restore on load.
+        // cart is scoped to the active event; server holds stay put and restore from the API
         if (currentEventId !== eventId) {
           set({ eventId, showId: null, showStartsAt: null, selectedSeats: [], heldSeatIds: [], holdExpiresAt: null });
           return;
@@ -66,7 +66,7 @@ export const useCartStore = create<CartState>()(
         const currentSelection = holdExpired ? [] : selectedSeats;
 
         if (holdExpired) {
-          // Expired seats may already have been taken by someone else; don't keep them in the cart.
+          // expired seats may already have been taken; drop them from local cart
           set({ selectedSeats: [], heldSeatIds: [], holdExpiresAt: null });
         } else if (heldSeatIds.length > 0) {
           return {

@@ -164,7 +164,7 @@ export default function HomePage() {
 
   const events = data?.events ?? [];
 
-  // Offer only the filters that would actually show something
+  // only show venue filters that actually have events
   const filters = useMemo(() => {
     const counts = new Map<VenueTypeKey, number>();
     for (const e of events) {

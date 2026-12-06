@@ -15,7 +15,7 @@ interface CartPanelProps {
   eventId: string;
   showId?: string | null;
   showStartsAt?: string | null;
-  /** Called after anything that may have changed seat availability, so the map can refetch */
+  // called after hold/release changes so the map can refetch
   onHoldSuccess?: () => void;
   onReleaseSuccess?: () => void;
 }
@@ -95,7 +95,7 @@ export function CartPanel({ eventId, showId, showStartsAt, onHoldSuccess, onRele
       } else {
         setNeedsSignIn(false);
         setMessage(err.message || 'Could not hold those seats.');
-        // Most failures here mean availability changed under us
+        // failures here usually mean someone else grabbed the seats first
         onReleaseSuccess?.();
       }
     } finally {

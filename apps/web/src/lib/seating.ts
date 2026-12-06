@@ -1,4 +1,4 @@
-/** Mirrors the server's seat-layout defaults so the forms can preview what will be generated. */
+// mirrors server seat-layout defaults for form capacity previews
 export const MAX_SEATS_PER_EVENT = 2000;
 export const MAX_SEATS_PER_ROW = 50;
 
@@ -21,7 +21,6 @@ export interface SeatingPreview {
   rows: number;
 }
 
-/** Returns the preview, or an error message when the numbers don't add up. */
 export function previewSeating(
   totalValue: string,
   perRowValue: string,
@@ -57,7 +56,6 @@ export function previewSeating(
   return { preview: { vip, premium, standard, seatsPerRow, rows } };
 }
 
-/** Empty string -> undefined, for optional text inputs. */
 export function optionalText(value: string): string | undefined {
   const v = value.trim();
   return v ? v : undefined;

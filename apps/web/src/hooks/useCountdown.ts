@@ -2,11 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-/**
- * Seconds remaining until `expiresAt`, ticking once a second.
- * `onExpire` fires once when the countdown reaches zero. It is read through a ref,
- * so callers can pass inline callbacks without restarting the interval on every render.
- */
+// ticks down seconds until expiresAt; onExpire is stored in a ref so inline callbacks don't reset the timer
 export function useCountdown(expiresAt: string | null | undefined, onExpire?: () => void) {
   const [remaining, setRemaining] = useState<number | null>(null);
   const onExpireRef = useRef(onExpire);

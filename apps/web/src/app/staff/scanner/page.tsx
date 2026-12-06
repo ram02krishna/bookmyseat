@@ -86,7 +86,7 @@ export default function StaffScannerPage() {
     const token = raw.trim();
     if (!token) return;
 
-    // Dedupe repeated camera reads for 4s, but always check manual entries.
+    // ignore repeated camera scans for 4s, but always check manual entries
     const now = Date.now();
     if (source === 'camera' && lastScan.current && lastScan.current.token === token && now - lastScan.current.at < 4000) {
       return;
@@ -118,7 +118,7 @@ export default function StaffScannerPage() {
     }
   }, []);
 
-  // Keep the camera callback pointing at the latest validate without rebuilding the scanner
+  // keep ref pointing at latest validate so we don't have to re-init the scanner
   const validateRef = useRef(validate);
   validateRef.current = validate;
 

@@ -8,7 +8,7 @@ import { broadcastSeatsSold } from '../socket';
 import { sendTicketConfirmationEmail } from './email.service';
 import { redisConnection } from '../redis';
 
-/** Marks held seats SOLD and creates Ticket records (shared by checkout and webhooks). */
+// marks held seats SOLD and issues Ticket rows (used by checkout & webhooks)
 export async function finalizeOrder(orderId: string, seatIds?: string[]) {
   const finalized = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
@@ -47,7 +47,7 @@ export async function finalizeOrder(orderId: string, seatIds?: string[]) {
     const heldSeats = await tx.eventSeat.findMany({
       where: {
         eventId: order.eventId,
-        // A cinema seat exists once per show; only the show this order was placed for counts.
+        // scope to the order's show for cinemas
         ...(order.showId ? { showId: order.showId } : {}),
         heldByUserId: order.userId,
         status: 'HELD',
@@ -68,7 +68,7 @@ export async function finalizeOrder(orderId: string, seatIds?: string[]) {
       throw new AppError(400, 'No active held seats found to confirm');
     }
 
-    // Fail the whole order if any hold lapsed instead of issuing fewer tickets.
+    // fail the whole order if any hold lapsed instead of issuing fewer tickets
     if (seatIds && seatIds.length > 0) {
       const requested = new Set(seatIds).size;
       if (heldSeats.length !== requested) {
@@ -81,7 +81,7 @@ export async function finalizeOrder(orderId: string, seatIds?: string[]) {
         id: { in: heldSeats.map((s) => s.id) },
         status: 'HELD',
         heldByUserId: order.userId,
-        // Re-check hold expiry atomically in case it lapsed after the initial read.
+        // re-check expiry in the UPDATE too in case it lapsed right before commit
         holdExpiresAt: { gt: new Date() },
       },
       data: {
@@ -197,7 +197,7 @@ export async function createAndConfirmBooking(params: {
     });
 
     if (existingOrder) {
-      // Restrict key replay to the original user and event so keys can't be hijacked.
+      // only replay idempotency keys for the same user and event
       if (existingOrder.userId !== userId || existingOrder.eventId !== eventId) {
         throw new AppError(409, 'This request was already used. Please try again.');
       }
@@ -264,7 +264,7 @@ export async function createAndConfirmBooking(params: {
       },
     });
   } catch (err) {
-    // On concurrent duplicate idempotencyKey insert (P2002), replay the winner's order.
+    // P2002 means a concurrent request with the same key won the race; replay it
     if (idempotencyKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       const winner = await prisma.order.findUnique({ where: { idempotencyKey } });
       if (winner && winner.userId === userId && winner.eventId === eventId && winner.status !== 'CANCELLED') {
@@ -275,7 +275,7 @@ export async function createAndConfirmBooking(params: {
     throw err;
   }
 
-  // If finalizing fails, cancel the pending order so it doesn't stay stuck or allow key replay.
+  // mark pending order cancelled on failure so it doesn't stay stuck
   try {
     return await finalizeOrder(order.id, uniqueSeatIds);
   } catch (err) {

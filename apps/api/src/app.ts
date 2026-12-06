@@ -17,7 +17,7 @@ import { redisConnection } from './redis';
 
 export const app = express();
 
-// Behind a hosting proxy; needed for correct client IPs (rate limiting, logs)
+// needed for real client IPs behind a reverse proxy
 app.set('trust proxy', 1);
 
 app.use(

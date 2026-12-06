@@ -21,7 +21,7 @@ export async function holdSeats(params: {
     throw new AppError(400, 'Maximum 6 seats per hold');
   }
 
-  // Sort seatIds to prevent deadlocks when concurrent users request overlapping seats
+  // sort seatIds to avoid deadlocks on overlapping concurrent holds
   const sortedIds = [...new Set(seatIds)].sort();
 
   const event = await prisma.event.findUnique({
@@ -31,7 +31,7 @@ export async function holdSeats(params: {
     throw new AppError(404, 'Event not found or not open for booking');
   }
 
-  // Check showtime for cinemas since event.startsAt only tracks the earliest show.
+  // cinemas check the chosen show's time since event.startsAt is just the earliest show
   const showCount = await prisma.show.count({ where: { eventId } });
   if (showId) {
     const show = await prisma.show.findUnique({ where: { id: showId }, select: { eventId: true, startsAt: true } });
@@ -56,7 +56,7 @@ export async function holdSeats(params: {
   }
 
   const { heldSeats, released, holdExpiresAt } = await prisma.$transaction(async (tx) => {
-    // Lock user row to prevent concurrent requests from creating multiple active holds.
+    // lock user row so two parallel requests can't create overlapping holds
     const lockedUser = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE;
     `;
@@ -64,10 +64,10 @@ export async function holdSeats(params: {
       throw new AppError(401, 'User account not found. Please sign in again.');
     }
 
-    // Start the hold timer after acquiring the lock, not before waiting for another request.
+    // compute expiry after acquiring the lock
     const holdExpiresAt = new Date(Date.now() + HOLD_DURATION_MS);
 
-    // Enforce one active hold per user by releasing any other held seats.
+    // one active hold per user — drop anything else they currently hold
     const existingUserHolds = await tx.eventSeat.findMany({
       where: {
         heldByUserId: userId,
@@ -77,7 +77,7 @@ export async function holdSeats(params: {
       select: { id: true, seatId: true, eventId: true, showId: true },
     });
 
-    // Group released seats by event and show so broadcasts target the right show map.
+    // bucket releases by event + show so broadcasts hit the right show room
     const releasedGroups = new Map<string, { eventId: string; showId: string | null; seatIds: string[] }>();
 
     const seatsToRelease = existingUserHolds.filter(
@@ -111,7 +111,7 @@ export async function holdSeats(params: {
       }
     }
 
-    // Atomic UPDATE: claim available, expired, or already-owned seats in one query.
+    // claim seats only if free, expired, or already held by this user
     const updatedRows = await tx.$queryRaw<Array<{ id: string; seatId: string; price: number }>>`
       UPDATE "EventSeat"
       SET 
@@ -140,7 +140,7 @@ export async function holdSeats(params: {
     return { heldSeats: updatedRows, released: Array.from(releasedGroups.values()), holdExpiresAt };
   });
 
-  // Fire-and-forget BullMQ expiry job; DB timestamps and periodic cleanup are the source of truth.
+  // fire-and-forget expiry job; don't block the request on Redis
   void scheduleHoldExpiry(
     {
       eventId,

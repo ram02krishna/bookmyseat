@@ -17,7 +17,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('light');
   const [mounted, setMounted] = useState(false);
 
-  // The inline script in <head> has already applied the right class; just read it back.
+  // head inline script already set the class; read it back on mount
   useEffect(() => {
     setThemeState(document.documentElement.classList.contains('dark') ? 'dark' : 'light');
     setMounted(true);
