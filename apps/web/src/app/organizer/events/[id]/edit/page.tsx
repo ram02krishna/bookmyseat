@@ -24,6 +24,7 @@ interface EditData {
     description: string | null;
     location: string | null;
     imageUrl: string | null;
+    trailerUrl: string | null;
     startsAt: string;
     status: string;
     updatedAt: string;
@@ -89,6 +90,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     venueName: '',
     location: '',
     imageUrl: '',
+    trailerUrl: '',
     totalSeats: '',
     VIP: '',
     PREMIUM: '',
@@ -113,6 +115,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       venueName: data.event.venueName,
       location: data.event.location ?? '',
       imageUrl: data.event.imageUrl ?? '',
+      trailerUrl: data.event.trailerUrl ?? '',
       totalSeats: String(data.seating.capacity),
       VIP: paiseToRupees(data.pricing.VIP),
       PREMIUM: paiseToRupees(data.pricing.PREMIUM),
@@ -162,9 +165,13 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       payload.location = optionalText(form.location) ?? null;
       labels.push(form.location.trim() ? `Location → ${form.location.trim()}` : 'Location deleted');
     }
-    if (form.imageUrl.trim() !== (e.imageUrl ?? '')) {
+    if (!data.canManageShows && form.imageUrl.trim() !== (e.imageUrl ?? '')) {
       payload.imageUrl = optionalText(form.imageUrl) ?? null;
       labels.push(form.imageUrl.trim() ? 'Image updated' : 'Image deleted');
+    }
+    if (data.canManageShows && form.trailerUrl.trim() !== (e.trailerUrl ?? '')) {
+      payload.trailerUrl = optionalText(form.trailerUrl) ?? null;
+      labels.push(form.trailerUrl.trim() ? 'Trailer URL updated' : 'Trailer URL removed');
     }
 
     const total = Number(form.totalSeats);
@@ -420,14 +427,28 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
             <textarea id="description" value={form.description} onChange={set('description')} maxLength={5000} rows={3} className={field} />
           </div>
 
-          <div>
-            <label className="field-label" htmlFor="imageUrl">Image URL</label>
-            <input id="imageUrl" type="url" value={form.imageUrl} onChange={set('imageUrl')} placeholder="https://…" className={field} />
-            {form.imageUrl.trim() && /^https?:\/\//i.test(form.imageUrl.trim()) && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={form.imageUrl.trim()} alt="Event preview" className="mt-2 h-32 rounded-lg border border-line object-cover" />
-            )}
-          </div>
+          {data.canManageShows ? (
+            <div>
+              <label className="field-label" htmlFor="trailerUrl">
+                Trailer URL <span className="font-normal text-ink-3">(optional)</span>
+              </label>
+              <input
+                id="trailerUrl"
+                type="url"
+                value={form.trailerUrl}
+                onChange={set('trailerUrl')}
+                placeholder="https://www.youtube.com/watch?v=…"
+                className={field}
+              />
+            </div>
+          ) : (
+            <div>
+              <label className="field-label" htmlFor="imageUrl">
+                Image URL <span className="font-normal text-ink-3">(optional)</span>
+              </label>
+              <input id="imageUrl" type="url" value={form.imageUrl} onChange={set('imageUrl')} placeholder="https://…" className={field} />
+            </div>
+          )}
 
           <div>
             <label className="field-label" htmlFor="totalSeats">

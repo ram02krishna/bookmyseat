@@ -81,19 +81,18 @@ export const PricingSchema = z
   .strict();
 export type PricingInput = z.infer<typeof PricingSchema>;
 
-const httpUrlSchema = z
-  .string()
-  .trim()
-  .max(2000, 'Image URL is too long')
-  .url('Image must be a valid URL')
-  .refine((u) => /^https?:\/\//i.test(u), 'Image URL must start with http:// or https://');
-
-/** Accepts a URL, or '' / null to clear it. */
-const nullableImageSchema = z.union([
-  z.literal('').transform(() => null),
-  z.null(),
-  httpUrlSchema,
-]);
+/** Accepts an HTTP(S) URL, or '' / null to clear it. */
+const nullableHttpUrlSchema = (label: string) =>
+  z.union([
+    z.literal('').transform(() => null),
+    z.null(),
+    z
+      .string()
+      .trim()
+      .max(2000, `${label} URL is too long`)
+      .url(`${label} must be a valid URL`)
+      .refine((u) => /^https?:\/\//i.test(u), `${label} URL must start with http:// or https://`),
+  ]);
 
 const nullableTextSchema = (max: number, label: string) =>
   z.union([
@@ -140,7 +139,8 @@ export const CreateEventSchema = z
      */
     startsAt: z.string().datetime('Must be a valid ISO datetime string').optional(),
     location: nullableTextSchema(300, 'Location').optional(),
-    imageUrl: nullableImageSchema.optional(),
+    imageUrl: nullableHttpUrlSchema('Image').optional(),
+    trailerUrl: nullableHttpUrlSchema('Trailer').optional(),
     pricing: PricingSchema.optional(), // tier -> priceCents override
     totalSeats: seatCountSchema,
     shows: z.array(CreateShowSchema).max(60, 'A cinema event can have at most 60 show timings').optional(),
@@ -215,7 +215,8 @@ export const UpdateEventSchema = z
     startsAt: z.string().datetime('Must be a valid ISO datetime string').optional(),
     venueName: z.string().trim().min(2, 'Venue name is required').max(150, 'Venue name must be at most 150 characters').optional(),
     location: nullableTextSchema(300, 'Location').optional(),
-    imageUrl: nullableImageSchema.optional(),
+    imageUrl: nullableHttpUrlSchema('Image').optional(),
+    trailerUrl: nullableHttpUrlSchema('Trailer').optional(),
     pricing: PricingSchema.optional(),
     totalSeats: seatCountSchema.optional(),
     /** `updatedAt` the editor last saw; protects against overwriting someone else's newer edit. */

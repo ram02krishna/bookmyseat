@@ -70,6 +70,7 @@ model Event {
   category    String?
   location    String?
   imageUrl    String?
+  trailerUrl  String?
   startsAt    DateTime
   // Total seat capacity chosen by the organizer; always equals the number of EventSeat rows.
   capacity    Int         @default(0)

@@ -384,6 +384,7 @@ organizerRouter.get('/events/:id/stats', async (req: Request, res: Response, nex
         description: event.description,
         location: event.location,
         imageUrl: event.imageUrl,
+        trailerUrl: event.trailerUrl,
         startsAt: event.startsAt,
         venueName: event.venue.name,
         venueType: (event.venue.layout as any)?.type || 'THEATER_DOLBY',

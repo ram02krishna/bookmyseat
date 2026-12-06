@@ -28,7 +28,6 @@ interface SeatsResponse {
     title: string;
     description?: string;
     location?: string | null;
-    imageUrl?: string | null;
     startsAt: string;
     capacity?: number;
     category?: string | null;
@@ -214,11 +213,6 @@ export default function EventSeatMapPage({ params }: EventPageProps) {
             router.replace(`/events/${eventId}?showId=${selected.id}`, { scroll: false });
           }}
         />
-      )}
-
-      {event?.imageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={event.imageUrl} alt="" className="max-h-56 w-full rounded-xl border border-line object-cover" />
       )}
 
       {event?.description && <p className="max-w-3xl text-sm text-ink-2">{event.description}</p>}

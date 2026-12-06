@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, MapPin, RefreshCw } from 'lucide-react';
@@ -31,10 +31,16 @@ const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-d
 
 function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: string) => void }) {
   const date = new Date(event.startsAt);
+  const [posterError, setPosterError] = useState(false);
+  useEffect(() => {
+    setPosterError(false);
+  }, [event.imageUrl]);
+
   const soldOut = event.totalSeats > 0 && event.availableSeats === 0;
   const left = event.totalSeats > 0 ? event.availableSeats / event.totalSeats : 1;
   const fillingFast = !soldOut && left <= 0.2;
   const taken = event.totalSeats > 0 ? 1 - left : 0;
+  const showPoster = Boolean(event.imageUrl) && !posterError;
 
   return (
     <li>
@@ -54,38 +60,48 @@ function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: st
           <span className="eyebrow mt-1 text-[10px] sm:text-[11px]">{monthFmt.format(date)}</span>
         </div>
 
-        {event.imageUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={event.imageUrl} alt="" loading="lazy" className="hidden h-auto w-28 shrink-0 object-cover sm:block" />
-        )}
-
         {/* Details */}
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center sm:gap-6 sm:p-5">
-          <div className="min-w-0 space-y-1.5 sm:space-y-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <VenueBadge type={event.venue?.layout?.type} />
-              {event.shows && event.shows.length > 1 && (
-                <span className="tag text-[10px] bg-accent-soft text-accent font-semibold">
-                  {event.shows.length} shows
-                </span>
-              )}
-            </div>
-            <h2 className="font-display text-[18px] sm:text-2xl font-bold leading-snug tracking-tight">
-              {event.title}
-            </h2>
-            {event.description && (
-              <p className="line-clamp-2 max-w-xl text-xs sm:text-sm text-ink-2">{event.description}</p>
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
+          <div className="flex items-start gap-3 sm:contents">
+            {showPoster && (
+              <div className="relative aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-lg border border-line bg-sunken shadow-sm sm:w-20 md:w-24">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={event.imageUrl!}
+                  alt=""
+                  loading="lazy"
+                  onError={() => setPosterError(true)}
+                  className="h-full w-full object-cover object-center transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+              </div>
             )}
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] sm:text-[13px] text-ink-3">
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate max-w-[160px] sm:max-w-none">
-                  {event.venue.name}
-                  {event.location ? ` · ${event.location}` : ''}
+
+            <div className="min-w-0 flex-1 space-y-1.5 sm:space-y-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <VenueBadge type={event.venue?.layout?.type} />
+                {event.shows && event.shows.length > 1 && (
+                  <span className="tag text-[10px] bg-accent-soft text-accent font-semibold">
+                    {event.shows.length} shows
+                  </span>
+                )}
+              </div>
+              <h2 className="font-display text-[18px] sm:text-2xl font-bold leading-snug tracking-tight">
+                {event.title}
+              </h2>
+              {event.description && (
+                <p className="line-clamp-2 max-w-xl text-xs sm:text-sm text-ink-2">{event.description}</p>
+              )}
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] sm:text-[13px] text-ink-3">
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate max-w-[160px] sm:max-w-none">
+                    {event.venue.name}
+                    {event.location ? ` · ${event.location}` : ''}
+                  </span>
                 </span>
-              </span>
-              <span>{timeFmt.format(date).toUpperCase()}</span>
-            </p>
+                <span>{timeFmt.format(date).toUpperCase()}</span>
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-col gap-2.5 border-t border-line/60 pt-3 sm:w-48 sm:shrink-0 sm:border-0 sm:pt-0 sm:items-end sm:justify-center sm:gap-3">

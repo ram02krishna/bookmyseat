@@ -285,6 +285,7 @@ export async function createEvent(input: CreateEventInput, organizerId: string) 
           category,
           location: input.location ?? null,
           imageUrl: input.imageUrl ?? null,
+          trailerUrl: input.trailerUrl ?? null,
           startsAt,
           capacity: seats.length * Math.max(1, showTimings.length),
         },
@@ -380,6 +381,7 @@ export async function getEventForEdit(eventId: string, organizerId: string) {
       category: event.category,
       location: event.location,
       imageUrl: event.imageUrl,
+      trailerUrl: event.trailerUrl,
       startsAt: event.startsAt,
       status: event.status,
       updatedAt: event.updatedAt,
@@ -663,6 +665,7 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
           ...(input.description !== undefined ? { description: input.description } : {}),
           ...(input.location !== undefined ? { location: input.location } : {}),
           ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
+          ...(input.trailerUrl !== undefined ? { trailerUrl: input.trailerUrl } : {}),
           ...(newStart ? { startsAt: newStart } : {}),
           // Always the number of seat rows (all shows included for a cinema)
           capacity: finalRaw.length,
@@ -679,6 +682,9 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
       if (input.title !== undefined && input.title !== ev.title) changes.push('Title updated');
       if (input.description !== undefined && (input.description ?? null) !== (ev.description ?? null)) changes.push('Description updated');
       if (input.imageUrl !== undefined && (input.imageUrl ?? null) !== (ev.imageUrl ?? null)) changes.push('Image updated');
+      if (input.trailerUrl !== undefined && (input.trailerUrl ?? null) !== (ev.trailerUrl ?? null)) {
+        changes.push(input.trailerUrl ? 'Trailer URL updated' : 'Trailer URL removed');
+      }
       changes.push(...customerFacing);
       if (seatsAdded) changes.push(`${seatsAdded} seat${seatsAdded === 1 ? '' : 's'} added${useShows ? ' to every show' : ''} (capacity ${finalState.length})`);
       if (seatsRemoved) changes.push(`${seatsRemoved} seat${seatsRemoved === 1 ? '' : 's'} deleted${useShows ? ' from every show' : ''} (capacity ${finalState.length})`);

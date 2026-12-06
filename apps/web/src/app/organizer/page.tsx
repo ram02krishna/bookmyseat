@@ -80,6 +80,7 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
   const [startsAt, setStartsAt] = useState('');
   const [location, setLocation] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [trailerUrl, setTrailerUrl] = useState('');
   const [totalSeats, setTotalSeats] = useState('60');
   const [seatsPerRow, setSeatsPerRow] = useState('');
   const [vipSeats, setVipSeats] = useState('');
@@ -141,7 +142,8 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
           description: description.trim() || undefined,
           startsAt: startsAtIso,
           location: optionalText(location),
-          imageUrl: optionalText(imageUrl),
+          imageUrl: isCinema ? undefined : optionalText(imageUrl),
+          trailerUrl: isCinema ? optionalText(trailerUrl) : undefined,
           pricing,
           shows: showsPayload,
           totalSeats: parseCount(totalSeats),
@@ -250,12 +252,35 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
           </label>
           <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={300} placeholder="Street, area, city" className="field" />
         </div>
-        <div>
-          <label className="field-label">
-            Image URL <span className="font-normal text-ink-3">(optional)</span>
-          </label>
-          <input type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" className="field" />
-        </div>
+        {isCinema ? (
+          <div>
+            <label className="field-label" htmlFor="create-trailer-url">
+              Trailer URL <span className="font-normal text-ink-3">(optional)</span>
+            </label>
+            <input
+              id="create-trailer-url"
+              type="url"
+              value={trailerUrl}
+              onChange={(e) => setTrailerUrl(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=…"
+              className="field"
+            />
+          </div>
+        ) : (
+          <div>
+            <label className="field-label" htmlFor="create-image-url">
+              Image URL <span className="font-normal text-ink-3">(optional)</span>
+            </label>
+            <input
+              id="create-image-url"
+              type="url"
+              value={imageUrl}
+              onChange={(e) => setImageUrl(e.target.value)}
+              placeholder="https://…"
+              className="field"
+            />
+          </div>
+        )}
       </div>
 
       <fieldset className="space-y-3">
