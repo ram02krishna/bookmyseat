@@ -165,9 +165,17 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       payload.location = optionalText(form.location) ?? null;
       labels.push(form.location.trim() ? `Location → ${form.location.trim()}` : 'Location deleted');
     }
-    if (!data.canManageShows && form.imageUrl.trim() !== (e.imageUrl ?? '')) {
+    if (form.imageUrl.trim() !== (e.imageUrl ?? '')) {
       payload.imageUrl = optionalText(form.imageUrl) ?? null;
-      labels.push(form.imageUrl.trim() ? 'Image updated' : 'Image deleted');
+      labels.push(
+        form.imageUrl.trim()
+          ? data.canManageShows
+            ? 'Poster URL updated'
+            : 'Image updated'
+          : data.canManageShows
+            ? 'Poster URL removed'
+            : 'Image deleted',
+      );
     }
     if (data.canManageShows && form.trailerUrl.trim() !== (e.trailerUrl ?? '')) {
       payload.trailerUrl = optionalText(form.trailerUrl) ?? null;
@@ -356,17 +364,17 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       <section className="card grid grid-cols-2 gap-3 p-4 text-center sm:grid-cols-4" aria-label="Current seating">
         {(data.isCinema
           ? [
-              ['Seats per show', seating.capacity],
-              ['Shows', seating.showCount],
-              ['Tickets sold', seating.sold],
-              ['Open seats', seating.available],
-            ]
+            ['Seats per show', seating.capacity],
+            ['Shows', seating.showCount],
+            ['Tickets sold', seating.sold],
+            ['Open seats', seating.available],
+          ]
           : [
-              ['Capacity', seating.capacity],
-              ['Sold', seating.sold],
-              ['Held now', seating.held],
-              ['Open', seating.available],
-            ]
+            ['Capacity', seating.capacity],
+            ['Sold', seating.sold],
+            ['Held now', seating.held],
+            ['Open', seating.available],
+          ]
         ).map(([label, value]) => (
           <div key={label as string}>
             <p className="eyebrow text-[10px]">{label}</p>
@@ -428,18 +436,33 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
           </div>
 
           {data.canManageShows ? (
-            <div>
-              <label className="field-label" htmlFor="trailerUrl">
-                Trailer URL <span className="font-normal text-ink-3">(optional)</span>
-              </label>
-              <input
-                id="trailerUrl"
-                type="url"
-                value={form.trailerUrl}
-                onChange={set('trailerUrl')}
-                placeholder="https://www.youtube.com/watch?v=…"
-                className={field}
-              />
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <label className="field-label" htmlFor="imageUrl">
+                  Poster URL <span className="font-normal text-ink-3">(optional)</span>
+                </label>
+                <input
+                  id="imageUrl"
+                  type="url"
+                  value={form.imageUrl}
+                  onChange={set('imageUrl')}
+                  placeholder="https://…"
+                  className={field}
+                />
+              </div>
+              <div>
+                <label className="field-label" htmlFor="trailerUrl">
+                  Trailer URL <span className="font-normal text-ink-3">(optional)</span>
+                </label>
+                <input
+                  id="trailerUrl"
+                  type="url"
+                  value={form.trailerUrl}
+                  onChange={set('trailerUrl')}
+                  placeholder="https://www.youtube.com/watch?v=…"
+                  className={field}
+                />
+              </div>
             </div>
           ) : (
             <div>

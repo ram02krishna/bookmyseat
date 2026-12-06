@@ -142,7 +142,7 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
           description: description.trim() || undefined,
           startsAt: startsAtIso,
           location: optionalText(location),
-          imageUrl: isCinema ? undefined : optionalText(imageUrl),
+          imageUrl: optionalText(imageUrl),
           trailerUrl: isCinema ? optionalText(trailerUrl) : undefined,
           pricing,
           shows: showsPayload,
@@ -199,9 +199,8 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
           {(Object.keys(PRESETS) as VenueTypeKey[]).map((type) => (
             <label
               key={type}
-              className={`cursor-pointer rounded-lg border p-3 transition-colors ${
-                venueType === type ? 'border-accent bg-accent-soft/50' : 'border-line-strong hover:bg-sunken'
-              }`}
+              className={`cursor-pointer rounded-lg border p-3 transition-colors ${venueType === type ? 'border-accent bg-accent-soft/50' : 'border-line-strong hover:bg-sunken'
+                }`}
             >
               <input type="radio" name="layout" className="sr-only" checked={venueType === type} onChange={() => pickType(type)} />
               <span className="block text-sm font-semibold">{VENUE_LABELS[type]}</span>
@@ -246,26 +245,41 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
       )}
 
       <div className="grid gap-4 md:grid-cols-2">
-        <div>
+        <div className={isCinema ? 'md:col-span-2' : undefined}>
           <label className="field-label">
             Location <span className="font-normal text-ink-3">(optional)</span>
           </label>
           <input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={300} placeholder="Street, area, city" className="field" />
         </div>
         {isCinema ? (
-          <div>
-            <label className="field-label" htmlFor="create-trailer-url">
-              Trailer URL <span className="font-normal text-ink-3">(optional)</span>
-            </label>
-            <input
-              id="create-trailer-url"
-              type="url"
-              value={trailerUrl}
-              onChange={(e) => setTrailerUrl(e.target.value)}
-              placeholder="https://www.youtube.com/watch?v=…"
-              className="field"
-            />
-          </div>
+          <>
+            <div>
+              <label className="field-label" htmlFor="create-poster-url">
+                Poster URL <span className="font-normal text-ink-3">(optional)</span>
+              </label>
+              <input
+                id="create-poster-url"
+                type="url"
+                value={imageUrl}
+                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="https://…"
+                className="field"
+              />
+            </div>
+            <div>
+              <label className="field-label" htmlFor="create-trailer-url">
+                Trailer URL <span className="font-normal text-ink-3">(optional)</span>
+              </label>
+              <input
+                id="create-trailer-url"
+                type="url"
+                value={trailerUrl}
+                onChange={(e) => setTrailerUrl(e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=…"
+                className="field"
+              />
+            </div>
+          </>
         ) : (
           <div>
             <label className="field-label" htmlFor="create-image-url">
