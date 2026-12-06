@@ -6,6 +6,7 @@ import { logger } from '../logger';
 import { broadcastSeatsReleased } from '../socket';
 import { HoldExpiryData, scheduleHoldExpiry } from './holdExpiry.queue';
 
+// start the worker and listen for jobs
 export function startHoldExpiryWorker(): Worker {
   const worker = new Worker<HoldExpiryData>(
     'hold-expiry-queue',
@@ -32,6 +33,7 @@ export function startHoldExpiryWorker(): Worker {
         RETURNING "seatId", "showId";
       `;
 
+      // Grouping seats according to showtime and broadcast realtime updates
       if (releasedSeats.length > 0) {
         const byShow = new Map<string | null, string[]>();
         for (const seat of releasedSeats) {
