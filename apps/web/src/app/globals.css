@@ -317,3 +317,9 @@
     background: #f9fafb !important;
   }
 }
+
+/* the bar under a live QR code shrinks until the next code arrives */
+@keyframes live-qr-countdown {
+  from { width: 100%; }
+  to { width: 0%; }
+}

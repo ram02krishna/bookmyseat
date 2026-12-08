@@ -6,6 +6,8 @@ import { validateBody } from '../middleware/validate';
 import { ConfirmOrderSchema } from '@repo/shared';
 import { createAndConfirmBooking } from '../services/order.service';
 import { redisConnection } from '../redis';
+import { TransferStatus } from '@prisma/client';
+import { MAX_TRANSFERS_PER_TICKET } from '../services/ticketTransfer.service';
 
 export const ordersRouter = Router();
 
@@ -58,57 +60,82 @@ async function getOrGenerateQrDataUrl(qrToken: string): Promise<string> {
   return dataUrl;
 }
 
-// Get current user's tickets
+// Get the tickets I hold right now, grouped by the order they came from.
+// That includes tickets other people sent me, and leaves out the ones I sent away.
 ordersRouter.get('/my-tickets', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = req.user!.userId;
 
-    const orders = await prisma.order.findMany({
-      where: { userId, status: 'CONFIRMED' },
+    const tickets = await prisma.ticket.findMany({
+      where: { ownerId: userId, order: { status: 'CONFIRMED' } },
       include: {
-        event: {
-          include: { venue: true },
-        },
-        show: true,
-        tickets: {
+        order: {
           include: {
-            eventSeat: {
-              include: { seat: true },
-            },
+            event: { include: { venue: true } },
+            show: true,
           },
+        },
+        eventSeat: { include: { seat: true } },
+        transfers: {
+          where: { status: { in: [TransferStatus.PENDING, TransferStatus.ACCEPTED] } },
+          orderBy: { createdAt: 'desc' },
+          include: { fromUser: { select: { email: true } } },
         },
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    const ordersWithQRs = await Promise.all(
-      orders.map(async (order) => {
-        const ticketsWithQRs = await Promise.all(
-          order.tickets.map(async (t) => {
-            const qrDataUrl = await getOrGenerateQrDataUrl(t.qrToken);
-            return {
-              id: t.id,
-              qrToken: t.qrToken,
-              checkedInAt: t.checkedInAt,
-              seat: t.eventSeat.seat,
-              price: t.eventSeat.price,
-              qrDataUrl,
-            };
-          })
-        );
+    const now = Date.now();
+    const groups = new Map<string, any>();
 
-        return {
+    for (const t of tickets) {
+      const order = t.order;
+      const event = order.event;
+      const pending = t.transfers.find((x) => x.status === TransferStatus.PENDING);
+      const lastAccepted = t.transfers.find((x) => x.status === TransferStatus.ACCEPTED);
+      const startsAt = (order.show?.startsAt ?? event.startsAt).getTime();
+
+      const canTransfer =
+        !t.checkedInAt &&
+        !pending &&
+        event.status === 'PUBLISHED' &&
+        startsAt > now &&
+        t.transfers.length < MAX_TRANSFERS_PER_TICKET;
+
+      // live QR events and tickets waiting to be transferred never get a fixed QR
+      const hideFixedQr = event.secureQr || !!pending;
+
+      const ticket = {
+        id: t.id,
+        qrToken: hideFixedQr ? null : t.qrToken,
+        qrDataUrl: hideFixedQr ? null : await getOrGenerateQrDataUrl(t.qrToken),
+        liveQr: event.secureQr && !pending,
+        checkedInAt: t.checkedInAt,
+        seat: t.eventSeat.seat,
+        price: t.eventSeat.price,
+        canTransfer,
+        pendingTransfer: pending ? { toEmail: pending.toEmail } : null,
+        receivedFrom: order.userId !== userId && lastAccepted ? lastAccepted.fromUser.email : null,
+      };
+
+      let group = groups.get(order.id);
+      if (!group) {
+        group = {
           id: order.id,
-          totalCents: order.totalCents,
+          totalCents: 0,
           createdAt: order.createdAt,
-          event: order.event,
+          event,
           show: order.show ? { id: order.show.id, startsAt: order.show.startsAt } : null,
-          tickets: ticketsWithQRs,
+          receivedFromOthers: order.userId !== userId,
+          tickets: [],
         };
-      })
-    );
+        groups.set(order.id, group);
+      }
+      group.totalCents += t.eventSeat.price;
+      group.tickets.push(ticket);
+    }
 
-    res.status(200).json({ orders: ordersWithQRs });
+    res.status(200).json({ orders: [...groups.values()] });
   } catch (err) {
     next(err);
   }

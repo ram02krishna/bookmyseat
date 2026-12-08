@@ -106,6 +106,8 @@ export async function finalizeOrder(orderId: string, seatIds?: string[]) {
         tx.ticket.create({
           data: {
             orderId: order.id,
+            // the buyer holds the ticket until it is transferred
+            ownerId: order.userId,
             eventSeatId: es.id,
             qrToken: crypto.randomUUID(),
           },
@@ -126,14 +128,17 @@ export async function finalizeOrder(orderId: string, seatIds?: string[]) {
     };
   });
 
+  // live QR events never hand out a fixed QR or code, the ticket page asks for a fresh one each time
+  const secureQr = finalized.event.secureQr;
+
   const ticketsWithQRs = await Promise.all(
     finalized.tickets.map(async (t) => {
-      const qrDataUrl = await qrcode.toDataURL(t.qrToken, { width: 300, margin: 2 });
+      const qrDataUrl = secureQr ? null : await qrcode.toDataURL(t.qrToken, { width: 300, margin: 2 });
       return {
         id: t.id,
         orderId: t.orderId,
         eventSeatId: t.eventSeatId,
-        qrToken: t.qrToken,
+        qrToken: secureQr ? null : t.qrToken,
         checkedInAt: t.checkedInAt,
         createdAt: t.createdAt,
         seat: t.eventSeat.seat,
@@ -160,9 +165,10 @@ export async function finalizeOrder(orderId: string, seatIds?: string[]) {
       startsAt: emailStartsAt,
       venueName: finalized.event.venue.name,
       location: finalized.event.location,
+      secureQr,
       tickets: ticketsWithQRs.map((t) => ({
         ticketId: t.id,
-        qrToken: t.qrToken,
+        qrToken: t.qrToken ?? undefined,
         seatLabel: `Row ${t.seat.row}, Seat ${t.seat.number}`,
         tier: t.seat.tier,
         priceCents: t.price,

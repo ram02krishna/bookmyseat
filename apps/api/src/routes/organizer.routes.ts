@@ -1,15 +1,23 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import bcrypt from 'bcryptjs';
 import { prisma } from '../db';
 import { validateBody } from '../middleware/validate';
-import { CreateEventSchema, UpdateEventSchema, CreateStaffSchema, CreateShowSchema, UpdateShowSchema } from '@repo/shared';
-import { requireAuth, requireRole } from '../middleware/auth';
+import {
+  CreateEventSchema,
+  UpdateEventSchema,
+  InviteSchema,
+  CreateShowSchema,
+  UpdateShowSchema,
+  DuplicateEventSchema,
+  PRICING_TIERS,
+} from '@repo/shared';
+import { requireAuth, requireRole, requireOwner } from '../middleware/auth';
 import { AppError } from '../errors';
-import { Prisma, Role, SeatStatus } from '@prisma/client';
+import { Prisma, Role, SeatStatus, TransferStatus } from '@prisma/client';
 import { redisConnection } from '../redis';
 import { broadcastEventUpdated, broadcastEventDeleted } from '../socket';
-import { sendEventUpdatedEmail } from '../services/email.service';
-import { assertOwner, createEvent, getEventForEdit, updateEvent, deleteEvent, createShow, updateShow, deleteShow } from '../services/eventManagement.service';
+import { sendEventUpdatedEmail, sendInviteEmail } from '../services/email.service';
+import { assertOwner, createEvent, duplicateEvent, getEventForEdit, updateEvent, deleteEvent, createShow, updateShow, deleteShow } from '../services/eventManagement.service';
+import { toCsv } from '../services/csv.service';
 import { logger } from '../logger';
 
 export const organizerRouter = Router();
@@ -158,6 +166,186 @@ organizerRouter.delete(
     }
   }
 );
+
+// Copy one of my events to a new date. The copy has the same seat map, prices and showtimes, with every seat free.
+organizerRouter.post(
+  '/events/:id/duplicate',
+  validateBody(DuplicateEventSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const event = await duplicateEvent(req.params.id as string, req.user!.userId, req.body);
+
+      redisConnection.del('cache:events:published').catch(() => null);
+
+      res.status(201).json({ event });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// India time is UTC+5:30 all year, so a fixed offset is enough for grouping sales by day
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const istDay = (ms: number) => new Date(ms + IST_OFFSET_MS).toISOString().slice(0, 10);
+const istDateTime = (d: Date | null) => (d ? new Date(d.getTime() + IST_OFFSET_MS).toISOString().replace('T', ' ').slice(0, 16) : '');
+
+// Sales over time and revenue by tier, for all of my events or just one (?eventId=)
+organizerRouter.get('/analytics', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const organizerId = req.user!.userId;
+    const days = [7, 30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+    const eventId = typeof req.query.eventId === 'string' && req.query.eventId ? req.query.eventId : undefined;
+
+    if (eventId) {
+      const owned = await prisma.event.findUnique({ where: { id: eventId }, select: { organizerId: true } });
+      assertOwner(owned, organizerId);
+    }
+
+    // one entry per day, so days without sales show up as zero
+    const dayList: string[] = [];
+    for (let i = days - 1; i >= 0; i--) dayList.push(istDay(Date.now() - i * 24 * 60 * 60 * 1000));
+    const since = new Date(`${dayList[0]}T00:00:00+05:30`).toISOString();
+
+    const eventFilter = eventId ? Prisma.sql`AND e."id" = ${eventId}` : Prisma.empty;
+
+    const perDay = await prisma.$queryRaw<Array<{ day: string; tickets: bigint; revenue: bigint }>>`
+      SELECT to_char((o."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day,
+             COUNT(t."id") AS tickets,
+             COALESCE(SUM(es."price"), 0) AS revenue
+      FROM "Ticket" t
+      JOIN "Order" o ON o."id" = t."orderId"
+      JOIN "EventSeat" es ON es."id" = t."eventSeatId"
+      JOIN "Event" e ON e."id" = o."eventId"
+      WHERE o."status" = 'CONFIRMED'::"OrderStatus"
+        AND e."organizerId" = ${organizerId}
+        AND o."createdAt" >= (${since}::timestamptz AT TIME ZONE 'UTC')
+        ${eventFilter}
+      GROUP BY 1
+    `;
+
+    const perTier = await prisma.$queryRaw<Array<{ tier: string; tickets: bigint; revenue: bigint }>>`
+      SELECT s."tier" AS tier,
+             COUNT(t."id") AS tickets,
+             COALESCE(SUM(es."price"), 0) AS revenue
+      FROM "Ticket" t
+      JOIN "Order" o ON o."id" = t."orderId"
+      JOIN "EventSeat" es ON es."id" = t."eventSeatId"
+      JOIN "Seat" s ON s."id" = es."seatId"
+      JOIN "Event" e ON e."id" = o."eventId"
+      WHERE o."status" = 'CONFIRMED'::"OrderStatus"
+        AND e."organizerId" = ${organizerId}
+        AND o."createdAt" >= (${since}::timestamptz AT TIME ZONE 'UTC')
+        ${eventFilter}
+      GROUP BY s."tier"
+    `;
+
+    const byDay = new Map(perDay.map((r) => [r.day, r]));
+    const salesOverTime = dayList.map((date) => ({
+      date,
+      tickets: Number(byDay.get(date)?.tickets ?? 0),
+      revenueCents: Number(byDay.get(date)?.revenue ?? 0),
+    }));
+
+    const byTier = new Map(perTier.map((r) => [r.tier, r]));
+    const tierNames = [...PRICING_TIERS, ...perTier.map((r) => r.tier).filter((t) => !(PRICING_TIERS as readonly string[]).includes(t))];
+    const revenueByTier = tierNames.map((tier) => ({
+      tier,
+      tickets: Number(byTier.get(tier)?.tickets ?? 0),
+      revenueCents: Number(byTier.get(tier)?.revenue ?? 0),
+    }));
+
+    res.status(200).json({
+      range: { days, from: dayList[0], to: dayList[dayList.length - 1] },
+      eventId: eventId ?? null,
+      totals: {
+        tickets: salesOverTime.reduce((sum, d) => sum + d.tickets, 0),
+        revenueCents: salesOverTime.reduce((sum, d) => sum + d.revenueCents, 0),
+      },
+      salesOverTime,
+      revenueByTier,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Attendee list of one event as a CSV file
+organizerRouter.get('/events/:id/attendees.csv', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const eventId = req.params.id as string;
+    const event = await prisma.event.findUnique({ where: { id: eventId }, select: { title: true, organizerId: true } });
+    assertOwner(event, req.user!.userId);
+
+    const tickets = await prisma.ticket.findMany({
+      where: { eventSeat: { eventId }, order: { status: 'CONFIRMED' } },
+      include: {
+        owner: { select: { email: true } },
+        order: { include: { user: { select: { email: true } }, show: true } },
+        eventSeat: { include: { seat: true } },
+        transfers: { where: { status: { in: [TransferStatus.PENDING, TransferStatus.ACCEPTED] } } },
+      },
+    });
+
+    const startOf = (t: (typeof tickets)[number]) => t.order.show?.startsAt.getTime() ?? 0;
+    const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+    tickets.sort(
+      (a, b) =>
+        startOf(a) - startOf(b) ||
+        natural(a.eventSeat.seat.section, b.eventSeat.seat.section) ||
+        natural(a.eventSeat.seat.row, b.eventSeat.seat.row) ||
+        a.eventSeat.seat.number - b.eventSeat.seat.number
+    );
+
+    const rows: Array<Array<string | number | null>> = [
+      [
+        'Ticket ID',
+        'Attendee email',
+        'Bought by',
+        'Transfers',
+        'Transfer waiting for',
+        'Showtime (IST)',
+        'Section',
+        'Row',
+        'Seat',
+        'Tier',
+        'Price (INR)',
+        'Bought at (IST)',
+        'Order ID',
+        'Checked in',
+        'Checked in at (IST)',
+      ],
+    ];
+    for (const t of tickets) {
+      rows.push([
+        t.id,
+        t.owner.email,
+        t.order.user.email,
+        t.transfers.filter((x) => x.status === TransferStatus.ACCEPTED).length,
+        t.transfers.find((x) => x.status === TransferStatus.PENDING)?.toEmail ?? '',
+        istDateTime(t.order.show?.startsAt ?? null),
+        t.eventSeat.seat.section,
+        t.eventSeat.seat.row,
+        t.eventSeat.seat.number,
+        t.eventSeat.seat.tier,
+        (t.eventSeat.price / 100).toFixed(2),
+        istDateTime(t.order.createdAt),
+        t.order.id,
+        t.checkedInAt ? 'Yes' : 'No',
+        istDateTime(t.checkedInAt),
+      ]);
+    }
+
+    const slug = event.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event';
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="attendees-${slug}.csv"`,
+      'Cache-Control': 'no-store',
+    });
+    res.status(200).send(toCsv(rows));
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Overview stats for organizer dashboard
 organizerRouter.get('/stats', async (req: Request, res: Response, next: NextFunction) => {
@@ -415,59 +603,84 @@ organizerRouter.get('/events/:id/stats', async (req: Request, res: Response, nex
   }
 });
 
-// List staff accounts
-organizerRouter.get('/staff', async (_req: Request, res: Response, next: NextFunction) => {
+const INVITE_DAYS = 7;
+
+// pending = not used yet and not expired
+function pendingInvites(where: Prisma.InviteWhereInput) {
+  return prisma.invite.findMany({
+    where: { ...where, usedAt: null, expiresAt: { gt: new Date() } },
+    select: { id: true, email: true, role: true, expiresAt: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+  });
+}
+
+// saves an invite and sends the email. Shared by the staff and organizer invite routes
+async function createInvite(email: string, role: Role, invitedBy: { id: string; email: string }) {
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing && existing.role !== Role.CUSTOMER) {
+    throw new AppError(409, 'This person already has a staff or organizer role');
+  }
+
+  const alreadyInvited = await prisma.invite.findFirst({
+    where: { email, role, invitedById: invitedBy.id, usedAt: null, expiresAt: { gt: new Date() } },
+  });
+  if (alreadyInvited) {
+    throw new AppError(409, 'An invite for this email is already waiting');
+  }
+
+  const invite = await prisma.invite.create({
+    data: {
+      email,
+      role,
+      invitedById: invitedBy.id,
+      expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000),
+    },
+    select: { id: true, email: true, role: true, expiresAt: true, createdAt: true },
+  });
+
+  sendInviteEmail({
+    toEmail: email,
+    role: role === Role.ORGANIZER ? 'ORGANIZER' : 'STAFF',
+    invitedByEmail: invitedBy.email,
+  }).catch((err) => logger.error(err, 'Error in sendInviteEmail'));
+
+  return invite;
+}
+
+// List my staff and the invites that are still waiting
+organizerRouter.get('/staff', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const myId = req.user!.userId;
+
     const staff = await prisma.user.findMany({
-      where: { role: Role.STAFF },
+      where: { role: Role.STAFF, staffOfId: myId },
       select: { id: true, email: true, role: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
     });
-    res.status(200).json({ staff });
+    const invites = await pendingInvites({ role: Role.STAFF, invitedById: myId });
+
+    res.status(200).json({ staff, invites });
   } catch (err) {
     next(err);
   }
 });
 
-// Create a new staff account (strictly organizer only)
+// Invite someone as gate staff. They get the role when they sign in with this email.
 organizerRouter.post(
   '/staff',
-  validateBody(CreateStaffSchema),
+  validateBody(InviteSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      // login looks up lowercased emails
       const email = String(req.body.email).trim().toLowerCase();
-      const { password } = req.body;
-
-      const existing = await prisma.user.findUnique({
-        where: { email },
-      });
-
-      if (existing) {
-        return next(new AppError(409, 'User with this email already exists'));
-      }
-
-      const passwordHash = await bcrypt.hash(password, 10);
-      const newStaff = await prisma.user.create({
-        data: {
-          email,
-          passwordHash,
-          role: Role.STAFF,
-        },
-        select: { id: true, email: true, role: true, createdAt: true },
-      });
-
-      res.status(201).json({
-        message: 'Staff account successfully created',
-        staff: newStaff,
-      });
+      const invite = await createInvite(email, Role.STAFF, { id: req.user!.userId, email: req.user!.email });
+      res.status(201).json({ message: 'Staff invite created', invite });
     } catch (err) {
       next(err);
     }
   }
 );
 
-// Delete/Revoke a staff account
+// Take scanner access away. The account stays as a normal customer so their own tickets are not lost.
 organizerRouter.delete(
   '/staff/:id',
   async (req: Request, res: Response, next: NextFunction) => {
@@ -475,18 +688,89 @@ organizerRouter.delete(
       const id = String(req.params.id);
 
       const staffUser = await prisma.user.findFirst({
-        where: { id, role: Role.STAFF },
+        where: { id, role: Role.STAFF, staffOfId: req.user!.userId },
       });
 
       if (!staffUser) {
         return next(new AppError(404, 'Staff account not found'));
       }
 
-      await prisma.user.delete({
+      await prisma.user.update({
         where: { id },
+        data: { role: Role.CUSTOMER, staffOfId: null },
       });
 
-      res.status(200).json({ message: 'Staff account deleted successfully' });
+      res.status(200).json({ message: 'Staff access removed' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// Cancel an invite that has not been used yet
+organizerRouter.delete(
+  '/staff/invites/:id',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { count } = await prisma.invite.deleteMany({
+        where: { id: String(req.params.id), role: Role.STAFF, invitedById: req.user!.userId, usedAt: null },
+      });
+      if (count === 0) {
+        return next(new AppError(404, 'Invite not found'));
+      }
+      res.status(200).json({ message: 'Invite cancelled' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// ---- owner only: who is allowed to be an organizer ----
+
+// List organizers and the organizer invites that are still waiting
+organizerRouter.get('/organizers', requireOwner, async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const organizers = await prisma.user.findMany({
+      where: { role: Role.ORGANIZER },
+      select: { id: true, email: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const invites = await pendingInvites({ role: Role.ORGANIZER });
+
+    res.status(200).json({ organizers, invites });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Invite a new organizer. They get the role when they sign in with this email.
+organizerRouter.post(
+  '/organizers/invite',
+  requireOwner,
+  validateBody(InviteSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const email = String(req.body.email).trim().toLowerCase();
+      const invite = await createInvite(email, Role.ORGANIZER, { id: req.user!.userId, email: req.user!.email });
+      res.status(201).json({ message: 'Organizer invite created', invite });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+organizerRouter.delete(
+  '/organizers/invites/:id',
+  requireOwner,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { count } = await prisma.invite.deleteMany({
+        where: { id: String(req.params.id), role: Role.ORGANIZER, usedAt: null },
+      });
+      if (count === 0) {
+        return next(new AppError(404, 'Invite not found'));
+      }
+      res.status(200).json({ message: 'Invite cancelled' });
     } catch (err) {
       next(err);
     }

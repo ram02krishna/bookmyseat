@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { safeRedirect } from '@/lib/safe-redirect';
+import { GoogleButton } from '@/components/google-button';
 
 type AuthMode = 'login' | 'register' | 'register-otp' | 'forgot' | 'forgot-otp';
 
@@ -107,8 +108,18 @@ function LoginForm() {
     retry: false,
     staleTime: 5 * 60 * 1000,
   });
+  // staff and organizers land on their own page unless a ?redirect= was given
+  const hasRedirect = searchParams.get('redirect') !== null;
+  function landingPage(role?: string) {
+    if (hasRedirect) return redirectTo;
+    if (role === 'ORGANIZER') return '/organizer';
+    if (role === 'STAFF') return '/staff/scanner';
+    return redirectTo;
+  }
+
   useEffect(() => {
-    if (me?.user) router.replace(redirectTo);
+    if (me?.user) router.replace(landingPage(me.user.role));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, redirectTo, router]);
 
   useEffect(() => {
@@ -131,7 +142,7 @@ function LoginForm() {
     }
     queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     queryClient.invalidateQueries({ queryKey: ['my-tickets'] });
-    router.replace(redirectTo);
+    router.replace(landingPage(payload?.user?.role));
   }
 
   async function run(fn: () => Promise<void>, fallbackError: string) {
@@ -166,6 +177,13 @@ function LoginForm() {
       const res = await post('/api/auth/login', { email, password });
       await finishSignIn(res);
     }, 'Sign-in failed. Check your details and try again.');
+  };
+
+  const handleGoogle = (credential: string) => {
+    run(async () => {
+      const res = await post('/api/auth/google', { credential });
+      await finishSignIn(res);
+    }, 'Google sign-in failed. Please try again.');
   };
 
   const handleSendRegisterCode = (e: React.FormEvent) => {
@@ -280,6 +298,23 @@ function LoginForm() {
           <p role="alert" className="notice notice-error">
             {error}
           </p>
+        )}
+
+        {(mode === 'login' || mode === 'register') && (
+          <>
+            <GoogleButton
+              text={mode === 'login' ? 'signin_with' : 'signup_with'}
+              onCredential={handleGoogle}
+              onError={() => setError('Google sign-in failed. Please try again.')}
+            />
+            {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID && (
+              <div className="flex items-center gap-3 text-xs text-ink-3">
+                <span className="h-px flex-1 bg-line" />
+                or use your email
+                <span className="h-px flex-1 bg-line" />
+              </div>
+            )}
+          </>
         )}
 
         {mode === 'login' && (

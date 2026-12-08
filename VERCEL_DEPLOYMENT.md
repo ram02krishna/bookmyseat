@@ -33,6 +33,7 @@ This monorepo is fully configured and ready to deploy on [Vercel](https://vercel
    | :--- | :--- | :--- |
    | `NEXT_PUBLIC_API_URL` | `https://your-api-domain.com` | Production URL of your deployed Express API |
    | `NEXT_PUBLIC_SOCKET_URL` | `https://your-api-domain.com` | WebSocket endpoint URL (same as API server) |
+   | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | `1234-abc.apps.googleusercontent.com` | Google OAuth Client ID (optional, shows the Google button) |
 6. Click **Deploy**.
 
 ---
@@ -70,11 +71,14 @@ To connect your deployed Vercel frontend with the backend API:
    DATABASE_URL=postgresql://user:password@host:5432/event_db?sslmode=require
    REDIS_URL=rediss://default:password@host:6379
    JWT_SECRET=replace-with-a-random-secret-of-at-least-32-characters
+   GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com
    ORGANIZER_EMAIL=organizer@yourdomain.com
    ORGANIZER_PASSWORD=replace-with-a-unique-password-of-at-least-8-characters
    RESEND_API_KEY=re_your_resend_key
    RESEND_FROM_EMAIL=SeatLock <tickets@your-verified-domain.com>
    ```
+
+   > **Google sign-in:** add your Vercel URL under *Authorized JavaScript origins* of the OAuth client in Google Cloud Console (see the README), and use the same Client ID for `GOOGLE_CLIENT_ID` (API) and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (web).
 
 4. **Build and start commands** (Render, Railway, Fly.io or a VPS; run from the repository root):
    ```bash

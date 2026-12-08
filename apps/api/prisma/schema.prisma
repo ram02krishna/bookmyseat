@@ -33,17 +33,53 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum TransferStatus {
+  PENDING
+  ACCEPTED
+  CANCELLED
+}
+
 model User {
   id           String      @id @default(uuid())
   email        String      @unique
-  passwordHash String
+  // null for people who only ever sign in with Google
+  passwordHash String?
+  googleId     String?     @unique
+  name         String?
   role         Role        @default(CUSTOMER)
+  // for STAFF: the organizer whose events they are allowed to check in
+  staffOfId    String?
+  staffOf      User?       @relation("OrganizerStaff", fields: [staffOfId], references: [id], onDelete: SetNull)
+  staffMembers User[]      @relation("OrganizerStaff")
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
   heldSeats    EventSeat[] @relation("HeldByUser")
   orders       Order[]
   organizedEvents Event[]  @relation("OrganizerEvents")
+  invitesSent  Invite[]
+  // tickets this person holds right now (can be different from the ones they bought)
+  tickets      Ticket[]    @relation("TicketOwner")
+  transfersSent     TicketTransfer[] @relation("TransfersSent")
+  transfersReceived TicketTransfer[] @relation("TransfersReceived")
+
+  @@index([staffOfId])
+}
+
+// "this email gets this role when they sign in". Used for staff (sent by an organizer)
+// and for new organizers (sent by the owner account).
+model Invite {
+  id          String    @id @default(uuid())
+  email       String
+  role        Role
+  invitedById String
+  invitedBy   User      @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([email])
+  @@index([invitedById])
 }
 
 model Venue {
@@ -71,6 +107,8 @@ model Event {
   location    String?
   imageUrl    String?
   trailerUrl  String?
+  // true = tickets show a live QR code that changes every few seconds, so screenshots can't be shared
+  secureQr    Boolean     @default(false)
   startsAt    DateTime
   // Total seat capacity chosen by the organizer; always equals the number of EventSeat rows.
   capacity    Int         @default(0)
@@ -173,6 +211,9 @@ model Ticket {
   id          String    @id @default(uuid())
   orderId     String
   order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // who holds the ticket right now. It starts as the buyer and changes when the ticket is transferred
+  ownerId     String
+  owner       User      @relation("TicketOwner", fields: [ownerId], references: [id], onDelete: Cascade)
   eventSeatId String    @unique
   eventSeat   EventSeat @relation(fields: [eventSeatId], references: [id], onDelete: Cascade)
   qrToken     String    @unique
@@ -180,5 +221,28 @@ model Ticket {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  transfers   TicketTransfer[]
+
   @@index([qrToken])
+  @@index([ownerId])
+}
+
+// history of a ticket changing hands. PENDING means the other person has no account yet,
+// the ticket moves to them the first time they sign in or sign up with that email.
+model TicketTransfer {
+  id          String         @id @default(uuid())
+  ticketId    String
+  ticket      Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fromUserId  String
+  fromUser    User           @relation("TransfersSent", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toEmail     String
+  toUserId    String?
+  toUser      User?          @relation("TransfersReceived", fields: [toUserId], references: [id], onDelete: SetNull)
+  status      TransferStatus @default(PENDING)
+  createdAt   DateTime       @default(now())
+  completedAt DateTime?
+
+  @@index([ticketId])
+  @@index([fromUserId])
+  @@index([toEmail, status])
 }

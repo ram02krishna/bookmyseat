@@ -4,17 +4,25 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Calendar, Check, Copy, MapPin, Printer, QrCode, X } from 'lucide-react';
+import { Calendar, Check, Copy, MapPin, Printer, QrCode, Send, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { formatINR, formatEventDateTime } from '@/lib/format';
+import { LiveQr } from '@/components/live-qr';
+import { TransferTicketModal } from '@/components/transfer-ticket-modal';
 
 interface TicketItem {
   id: string;
-  qrToken: string;
+  // null for live QR events and for tickets that are waiting to be transferred
+  qrToken: string | null;
+  qrDataUrl: string | null;
+  // true = the QR changes every few seconds and is loaded by <LiveQr>
+  liveQr: boolean;
   checkedInAt: string | null;
   seat: { section: string; row: string; number: number; tier: string };
   price: number;
-  qrDataUrl: string;
+  canTransfer: boolean;
+  pendingTransfer: { toEmail: string } | null;
+  receivedFrom: string | null;
 }
 
 interface OrderItem {
@@ -23,15 +31,26 @@ interface OrderItem {
   createdAt: string;
   event: { id: string; title: string; startsAt: string; location?: string | null; venue: { name: string } };
   show?: { id: string; startsAt: string } | null;
+  receivedFromOthers?: boolean;
   tickets: TicketItem[];
 }
 
 interface Enlarged {
-  qrDataUrl: string;
-  qrToken: string;
+  ticketId: string;
+  live: boolean;
+  qrDataUrl: string | null;
   seatLabel: string;
   eventTitle: string;
 }
+
+interface TransferTarget {
+  ticketId: string;
+  eventTitle: string;
+  seatLabel: string;
+}
+
+// the event (or the booked showtime) has finished
+const isOver = (o: OrderItem) => new Date(o.show?.startsAt ?? o.event.startsAt).getTime() + SIX_HOURS < Date.now();
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 
@@ -48,33 +67,67 @@ function ConfirmedNotice() {
 
 function TicketCard({
   ticket,
+  eventOver,
   onEnlarge,
   onCopy,
+  onTransfer,
+  onCancelTransfer,
   copied,
 }: {
   ticket: TicketItem;
+  eventOver: boolean;
   onEnlarge: () => void;
   onCopy: () => void;
+  onTransfer: () => void;
+  onCancelTransfer: () => void;
   copied: boolean;
 }) {
   const used = !!ticket.checkedInAt;
+  const pending = ticket.pendingTransfer;
+  const liveActive = ticket.liveQr && !used && !eventOver;
+  const showEnlarge = !pending && (!ticket.liveQr || liveActive);
+
   return (
     <li className="ticket-card flex overflow-hidden rounded-lg border border-line bg-bg print:border-gray-300 print:bg-white">
       <div className="group relative m-2.5 sm:m-3 shrink-0 self-start rounded-md bg-white p-1 sm:p-1.5 ring-1 ring-black/10 transition hover:ring-accent print:ring-0">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={ticket.qrDataUrl}
-          alt=""
-          className={`h-[76px] w-[76px] sm:h-[88px] sm:w-[88px] print:h-[96px] print:w-[96px] ${used ? 'opacity-30 print:opacity-40' : ''}`}
-        />
-        <button
-          type="button"
-          onClick={onEnlarge}
-          className="no-print absolute inset-0 flex items-center justify-center rounded-md bg-black/0 text-transparent transition group-hover:bg-black/55 group-hover:text-white"
-          aria-label={`Enlarge QR code for row ${ticket.seat.row}, seat ${ticket.seat.number}`}
-        >
-          <QrCode className="h-5 w-5" />
-        </button>
+        {pending ? (
+          <div className="flex h-[76px] w-[76px] sm:h-[88px] sm:w-[88px] flex-col items-center justify-center gap-1 text-center text-ink-3 print:hidden">
+            <Send className="h-5 w-5" />
+            <span className="text-[10px] font-medium leading-tight">Sent</span>
+          </div>
+        ) : ticket.liveQr ? (
+          <>
+            <div className="w-[76px] sm:w-[88px] print:hidden">
+              {liveActive ? (
+                <LiveQr ticketId={ticket.id} imgClassName="aspect-square w-full" />
+              ) : (
+                <div className="flex h-[76px] sm:h-[88px] items-center justify-center text-center text-[11px] font-medium text-ink-3">
+                  {used ? 'Used' : 'Event over'}
+                </div>
+              )}
+            </div>
+            <p className="hidden w-[96px] text-[9px] leading-tight text-gray-600 print:block">
+              Live QR ticket. Open My tickets on your phone at the door.
+            </p>
+          </>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={ticket.qrDataUrl ?? ''}
+            alt=""
+            className={`h-[76px] w-[76px] sm:h-[88px] sm:w-[88px] print:h-[96px] print:w-[96px] ${used ? 'opacity-30 print:opacity-40' : ''}`}
+          />
+        )}
+        {showEnlarge && (
+          <button
+            type="button"
+            onClick={onEnlarge}
+            className="no-print absolute inset-0 flex items-center justify-center rounded-md bg-black/0 text-transparent transition group-hover:bg-black/55 group-hover:text-white"
+            aria-label={`Enlarge QR code for row ${ticket.seat.row}, seat ${ticket.seat.number}`}
+          >
+            <QrCode className="h-5 w-5" />
+          </button>
+        )}
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col justify-between border-l border-dashed border-line-strong py-2.5 pl-3 pr-2.5 sm:py-3 sm:pl-4 sm:pr-3 print:border-gray-300">
@@ -83,28 +136,65 @@ function TicketCard({
             <span className="eyebrow text-[10px] sm:text-[11px] capitalize print:text-gray-700 print:font-bold">
               {ticket.seat.tier.toLowerCase()}
             </span>
-            <span className={`text-[11px] sm:text-xs font-semibold ${used ? 'text-ink-3 print:text-gray-500' : 'text-ok print:text-green-700'}`}>
-              {used ? 'Used' : 'Valid Entry'}
+            <span
+              className={`text-[11px] sm:text-xs font-semibold ${
+                used ? 'text-ink-3 print:text-gray-500' : pending ? 'text-warn' : 'text-ok print:text-green-700'
+              }`}
+            >
+              {used ? 'Used' : pending ? 'Transfer pending' : 'Valid Entry'}
             </span>
           </div>
           <p className="mt-0.5 sm:mt-1 font-display text-base sm:text-xl font-semibold leading-tight print:text-gray-900">
             Row {ticket.seat.row}, seat {ticket.seat.number}
           </p>
           <p className="text-xs tabular-nums text-ink-3 font-medium print:text-gray-700">{formatINR(ticket.price)}</p>
-          <p className="hidden print:block text-[10px] font-mono text-gray-500 mt-1">
-            Pass: {ticket.qrToken.slice(0, 16).toUpperCase()}
-          </p>
+          {ticket.qrToken && (
+            <p className="hidden print:block text-[10px] font-mono text-gray-500 mt-1">
+              Pass: {ticket.qrToken.slice(0, 16).toUpperCase()}
+            </p>
+          )}
+          {ticket.receivedFrom && (
+            <p className="no-print mt-1 break-all text-[11px] text-ink-3">Sent to you by {ticket.receivedFrom}</p>
+          )}
+          {pending && (
+            <p className="no-print mt-1 break-all text-[11px] text-ink-3">Waiting for {pending.toEmail} to sign in</p>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={onCopy}
-          className="no-print mt-2 sm:mt-3 inline-flex items-center gap-1.5 self-start text-xs font-medium text-ink-2 hover:text-accent"
-          title="Copy the ticket code, handy if the QR won’t scan"
-        >
-          {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
-          {copied ? 'Copied' : 'Copy ticket code'}
-        </button>
+        <div className="no-print mt-2 sm:mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+          {ticket.qrToken && (
+            <button
+              type="button"
+              onClick={onCopy}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-2 hover:text-accent"
+              title="Copy the ticket code, handy if the QR won’t scan"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied' : 'Copy ticket code'}
+            </button>
+          )}
+          {ticket.canTransfer && (
+            <button
+              type="button"
+              onClick={onTransfer}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-2 hover:text-accent"
+              title="Send this ticket to someone else"
+            >
+              <Send className="h-3.5 w-3.5" />
+              Transfer
+            </button>
+          )}
+          {pending && (
+            <button
+              type="button"
+              onClick={onCancelTransfer}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-2 hover:text-danger"
+            >
+              <X className="h-3.5 w-3.5" />
+              Cancel transfer
+            </button>
+          )}
+        </div>
       </div>
     </li>
   );
@@ -116,6 +206,8 @@ function OrderBlock({
   onPrint,
   onEnlarge,
   onCopy,
+  onTransfer,
+  onCancelTransfer,
   copiedId,
 }: {
   order: OrderItem;
@@ -123,6 +215,8 @@ function OrderBlock({
   onPrint: (orderId: string) => void;
   onEnlarge: (t: TicketItem, order: OrderItem) => void;
   onCopy: (t: TicketItem) => void;
+  onTransfer: (t: TicketItem, order: OrderItem) => void;
+  onCancelTransfer: (t: TicketItem) => void;
   copiedId: string | null;
 }) {
   return (
@@ -164,7 +258,9 @@ function OrderBlock({
           <div>
             <p className="text-base sm:text-lg font-semibold tabular-nums print:text-gray-900">{formatINR(order.totalCents)}</p>
             <p className="text-[11px] sm:text-xs text-ink-3 print:text-gray-600">
-              Order #{order.id.slice(0, 8).toUpperCase()} · {new Date(order.createdAt).toLocaleDateString('en-IN')}
+              {order.receivedFromOthers
+                ? 'Transferred to you'
+                : `Order #${order.id.slice(0, 8).toUpperCase()} · ${new Date(order.createdAt).toLocaleDateString('en-IN')}`}
             </p>
           </div>
           <div className="no-print mt-1.5 sm:mt-2">
@@ -186,9 +282,12 @@ function OrderBlock({
           <TicketCard
             key={t.id}
             ticket={t}
+            eventOver={isOver(order)}
             copied={copiedId === t.id}
             onEnlarge={() => onEnlarge(t, order)}
             onCopy={() => onCopy(t)}
+            onTransfer={() => onTransfer(t, order)}
+            onCancelTransfer={() => onCancelTransfer(t)}
           />
         ))}
       </ul>
@@ -222,6 +321,8 @@ export default function MyTicketsPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [enlarged, setEnlarged] = useState<Enlarged | null>(null);
   const [printingOrderId, setPrintingOrderId] = useState<string | null>(null);
+  const [transferring, setTransferring] = useState<TransferTarget | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const handlePrint = (orderId: string) => {
     setPrintingOrderId(orderId);
@@ -268,6 +369,16 @@ export default function MyTicketsPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [enlarged]);
 
+  async function cancelTransfer(t: TicketItem) {
+    setActionError(null);
+    try {
+      await apiFetch(`/api/tickets/${t.id}/transfer`, { method: 'DELETE' });
+      await refetch();
+    } catch (err: any) {
+      setActionError(err.message || 'Could not cancel the transfer.');
+    }
+  }
+
   async function copyToken(token: string, id: string) {
     try {
       await navigator.clipboard.writeText(token);
@@ -280,10 +391,18 @@ export default function MyTicketsPage() {
 
   const handleEnlarge = (t: TicketItem, order: OrderItem) =>
     setEnlarged({
+      ticketId: t.id,
+      live: t.liveQr,
       qrDataUrl: t.qrDataUrl,
-      qrToken: t.qrToken,
       seatLabel: `Row ${t.seat.row}, seat ${t.seat.number}`,
       eventTitle: order.event.title,
+    });
+
+  const handleTransfer = (t: TicketItem, order: OrderItem) =>
+    setTransferring({
+      ticketId: t.id,
+      eventTitle: order.event.title,
+      seatLabel: `Row ${t.seat.row}, seat ${t.seat.number}`,
     });
 
   const hasOrders = upcoming.length + past.length > 0;
@@ -302,6 +421,12 @@ export default function MyTicketsPage() {
       <Suspense fallback={null}>
         <ConfirmedNotice />
       </Suspense>
+
+      {actionError && (
+        <p role="alert" className="notice notice-error no-print">
+          {actionError}
+        </p>
+      )}
 
       {loading ? (
         <div className="space-y-4" aria-busy="true">
@@ -343,7 +468,9 @@ export default function MyTicketsPage() {
                   isPrinting={printingOrderId === o.id}
                   onPrint={handlePrint}
                   onEnlarge={handleEnlarge}
-                  onCopy={(t) => copyToken(t.qrToken, t.id)}
+                  onCopy={(t) => t.qrToken && copyToken(t.qrToken, t.id)}
+                  onTransfer={handleTransfer}
+                  onCancelTransfer={cancelTransfer}
                   copiedId={copiedId}
                 />
               ))}
@@ -359,7 +486,9 @@ export default function MyTicketsPage() {
                   isPrinting={printingOrderId === o.id}
                   onPrint={handlePrint}
                   onEnlarge={handleEnlarge}
-                  onCopy={(t) => copyToken(t.qrToken, t.id)}
+                  onCopy={(t) => t.qrToken && copyToken(t.qrToken, t.id)}
+                  onTransfer={handleTransfer}
+                  onCancelTransfer={cancelTransfer}
                   copiedId={copiedId}
                 />
               ))}
@@ -369,6 +498,16 @@ export default function MyTicketsPage() {
       )}
 
       </main>
+
+      {transferring && (
+        <TransferTicketModal
+          ticketId={transferring.ticketId}
+          eventTitle={transferring.eventTitle}
+          seatLabel={transferring.seatLabel}
+          onClose={() => setTransferring(null)}
+          onDone={() => refetch()}
+        />
+      )}
 
       {enlarged && (
         <div
@@ -396,10 +535,20 @@ export default function MyTicketsPage() {
               <p className="text-sm font-medium text-accent">{enlarged.seatLabel}</p>
             </div>
             <div className="mx-auto inline-block rounded-xl bg-white p-2 sm:p-3 ring-1 ring-black/10">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={enlarged.qrDataUrl} alt="Ticket QR code" className="h-48 w-48 sm:h-60 sm:w-60 max-w-full aspect-square" />
+              {enlarged.live ? (
+                <div className="w-48 sm:w-60 max-w-full">
+                  <LiveQr ticketId={enlarged.ticketId} imgClassName="aspect-square w-full" />
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={enlarged.qrDataUrl ?? ''} alt="Ticket QR code" className="h-48 w-48 sm:h-60 sm:w-60 max-w-full aspect-square" />
+              )}
             </div>
-            <p className="text-xs text-ink-3">Hold your screen brightness up and show this to the scanner at the gate.</p>
+            <p className="text-xs text-ink-3">
+              {enlarged.live
+                ? 'This code changes every few seconds, so a screenshot won’t work. Keep this page open and show it to the scanner.'
+                : 'Hold your screen brightness up and show this to the scanner at the gate.'}
+            </p>
           </div>
         </div>
       )}

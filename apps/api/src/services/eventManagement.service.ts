@@ -1,9 +1,10 @@
 import { Prisma, SeatStatus } from '@prisma/client';
 import { MAX_SEATS_PER_EVENT, PRICING_TIERS, isCinemaVenueType } from '@repo/shared';
-import type { CreateEventInput, UpdateEventInput } from '@repo/shared';
+import type { CreateEventInput, UpdateEventInput, DuplicateEventInput } from '@repo/shared';
 import { prisma } from '../db';
 import { AppError } from '../errors';
 import { getVenueTemplate } from './venueTemplates.service';
+import { ticketHolderEmails } from './ticketTransfer.service';
 import {
   ExistingSeat,
   buildSeatPlan,
@@ -265,6 +266,7 @@ export async function createEvent(input: CreateEventInput, organizerId: string) 
           location: input.location ?? null,
           imageUrl: input.imageUrl ?? null,
           trailerUrl: input.trailerUrl ?? null,
+          secureQr: input.secureQr ?? false,
           startsAt,
           capacity: seats.length * Math.max(1, showTimings.length),
         },
@@ -359,6 +361,7 @@ export async function getEventForEdit(eventId: string, organizerId: string) {
       location: event.location,
       imageUrl: event.imageUrl,
       trailerUrl: event.trailerUrl,
+      secureQr: event.secureQr,
       startsAt: event.startsAt,
       status: event.status,
       updatedAt: event.updatedAt,
@@ -467,11 +470,19 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
       if (dateChanged) customerFacing.push('Date and time changed');
       if (venueChanged) customerFacing.push(`Venue changed to ${input.venueName}`);
       if (locationChanged) customerFacing.push(input.location ? `Location changed to ${input.location}` : 'Location deleted');
+      const secureQrChanged = input.secureQr !== undefined && input.secureQr !== ev.secureQr;
+      if (secureQrChanged) {
+        customerFacing.push(
+          input.secureQr
+            ? 'Entry now uses a live QR code. Open My tickets on your phone at the door.'
+            : 'Entry now uses a normal QR code from My tickets or your email.',
+        );
+      }
 
       if (sold > 0 && customerFacing.length > 0 && !input.confirm) {
         throw new AppError(
           409,
-          `${sold} ticket${sold === 1 ? ' has' : 's have'} already been sold. Confirm to save changes to the date, venue or location; ticket holders will be emailed.`,
+          `${sold} ticket${sold === 1 ? ' has' : 's have'} already been sold. Confirm to save changes to the date, venue, location or entry method; ticket holders will be emailed.`,
           {
             code: 'CONFIRMATION_REQUIRED',
             impact: { soldSeats: sold, heldSeats: held, changes: customerFacing },
@@ -639,6 +650,7 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
           ...(input.location !== undefined ? { location: input.location } : {}),
           ...(input.imageUrl !== undefined ? { imageUrl: input.imageUrl } : {}),
           ...(input.trailerUrl !== undefined ? { trailerUrl: input.trailerUrl } : {}),
+          ...(input.secureQr !== undefined ? { secureQr: input.secureQr } : {}),
           ...(newStart ? { startsAt: newStart } : {}),
           // total EventSeat rows across all shows
           capacity: finalRaw.length,
@@ -665,17 +677,14 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
 
       let notify: UpdateEventResult['notify'] = null;
       if (sold > 0 && customerFacing.length > 0) {
-        const orders = await tx.order.findMany({
-          where: { eventId, status: 'CONFIRMED' },
-          select: { user: { select: { email: true } } },
-        });
+        const holderEmails = await ticketHolderEmails(tx, { eventSeat: { eventId } });
         notify = {
           changes: customerFacing,
           title: updatedEvent.title,
           startsAt: updatedEvent.startsAt,
           venueName: input.venueName ?? ev.venue.name,
           location: updatedEvent.location,
-          emails: Array.from(new Set(orders.map((o) => o.user.email))),
+          emails: holderEmails,
         };
       }
 
@@ -844,10 +853,7 @@ export async function updateShow(
         throw new AppError(409, 'This show has already started and can no longer be edited');
       }
 
-      const soldRows = await tx.order.findMany({
-        where: { showId, status: 'CONFIRMED' },
-        select: { user: { select: { email: true } } },
-      });
+      const holderEmails = await ticketHolderEmails(tx, { eventSeat: { showId } });
       const soldCount = await tx.eventSeat.count({ where: { showId, status: SeatStatus.SOLD } });
 
       const data: Prisma.ShowUpdateInput = {};
@@ -907,7 +913,7 @@ export async function updateShow(
             venueName: event.venue.name,
             location: event.location,
             changes: ['Showtime changed'],
-            emails: Array.from(new Set(soldRows.map((o) => o.user.email))),
+            emails: holderEmails,
           }
           : null;
 
@@ -960,5 +966,120 @@ export async function deleteShow(eventId: string, showId: string, organizerId: s
       return { success: true, message: 'Show deleted successfully' };
     },
     { timeout: 30000 },
+  );
+}
+
+// ---- duplicate event --------------------------------------------------------------------------
+
+// Copies an event (details, seat map, tier prices and, for cinemas, every showtime) to a new date.
+// The copy starts with every seat free and no orders. Showtimes keep the same gaps between them.
+export async function duplicateEvent(eventId: string, organizerId: string, input: DuplicateEventInput) {
+  const source = await prisma.event.findUnique({
+    where: { id: eventId },
+    include: { venue: true, shows: { orderBy: { startsAt: 'asc' } } },
+  });
+  assertOwner(source, organizerId);
+
+  const newStart = new Date(input.startsAt);
+  assertFutureShow(newStart, 'The new start time');
+
+  const firstStart = source.shows[0]?.startsAt ?? source.startsAt;
+  const shift = newStart.getTime() - firstStart.getTime();
+
+  const rows = await prisma.eventSeat.findMany({
+    where: { eventId },
+    select: { showId: true, price: true, status: true, seat: true },
+  });
+  if (rows.length === 0) throw new AppError(400, 'This event has no seats to copy');
+
+  // seats still open show the current price, sold ones may have been sold at an older price
+  rows.sort((a, b) => Number(b.status === SeatStatus.AVAILABLE) - Number(a.status === SeatStatus.AVAILABLE));
+  const seatsById = new Map<string, (typeof rows)[number]['seat']>();
+  const tierPrices = new Map<string, number>();
+  for (const row of rows) {
+    seatsById.set(row.seat.id, row.seat);
+    const key = `${row.showId ?? ''}:${row.seat.tier}`;
+    if (!tierPrices.has(key)) tierPrices.set(key, row.price);
+  }
+  const anyPrice = rows[0]!.price;
+  const priceFor = (showId: string | null, tier: string, showPricing?: Partial<PriceMap> | null) =>
+    showPricing?.[tier] ?? tierPrices.get(`${showId ?? ''}:${tier}`) ?? tierPrices.get(`${showId ?? ''}:STANDARD`) ?? anyPrice;
+
+  const title = (input.title ?? `Copy of ${source.title}`).slice(0, 150);
+
+  return prisma.$transaction(
+    async (tx) => {
+      const venue = await tx.venue.create({
+        data: { name: source.venue.name, layout: source.venue.layout as Prisma.InputJsonValue },
+      });
+      const seats = await tx.seat.createManyAndReturn({
+        data: [...seatsById.values()].map((s) => ({
+          venueId: venue.id,
+          section: s.section,
+          row: s.row,
+          number: s.number,
+          x: s.x,
+          y: s.y,
+          tier: s.tier,
+        })),
+        select: { id: true, tier: true },
+      });
+
+      const event = await tx.event.create({
+        data: {
+          venueId: venue.id,
+          organizerId,
+          title,
+          description: source.description,
+          category: source.category,
+          location: source.location,
+          imageUrl: source.imageUrl,
+          trailerUrl: source.trailerUrl,
+          secureQr: source.secureQr,
+          startsAt: newStart,
+          capacity: seats.length * Math.max(1, source.shows.length),
+        },
+      });
+
+      if (source.shows.length > 0) {
+        for (const show of source.shows) {
+          const showPricing = (show.pricing ?? null) as Partial<PriceMap> | null;
+          const pricing: PriceMap = {
+            VIP: priceFor(show.id, 'VIP', showPricing),
+            PREMIUM: priceFor(show.id, 'PREMIUM', showPricing),
+            STANDARD: priceFor(show.id, 'STANDARD', showPricing),
+          };
+          const created = await tx.show.create({
+            data: {
+              eventId: event.id,
+              startsAt: new Date(show.startsAt.getTime() + shift),
+              pricing,
+              totalSeats: seats.length,
+            },
+          });
+          await tx.eventSeat.createMany({
+            data: seats.map((seat) => ({
+              eventId: event.id,
+              showId: created.id,
+              seatId: seat.id,
+              price: pricing[seat.tier] ?? pricing.STANDARD!,
+              status: SeatStatus.AVAILABLE,
+            })),
+          });
+        }
+      } else {
+        await tx.eventSeat.createMany({
+          data: seats.map((seat) => ({
+            eventId: event.id,
+            seatId: seat.id,
+            price: priceFor(null, seat.tier),
+            status: SeatStatus.AVAILABLE,
+          })),
+        });
+      }
+
+      return { id: event.id, title: event.title, startsAt: event.startsAt, seats: seats.length, shows: source.shows.length };
+    },
+    { timeout: 60000 },
   );
 }

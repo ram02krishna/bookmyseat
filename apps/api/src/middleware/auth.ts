@@ -84,3 +84,18 @@ export function requireRole(allowedRoles: Role[]) {
     next();
   };
 }
+
+// the owner is the organizer account made from ORGANIZER_EMAIL, only they can invite new organizers
+export function isOwnerEmail(email: string): boolean {
+  return email.trim().toLowerCase() === config.ORGANIZER_EMAIL.trim().toLowerCase();
+}
+
+export function requireOwner(req: Request, _res: Response, next: NextFunction) {
+  if (!req.user) {
+    return next(new AppError(401, 'Authentication required'));
+  }
+  if (req.user.role !== Role.ORGANIZER || !isOwnerEmail(req.user.email)) {
+    return next(new AppError(403, 'Only the owner account can do this'));
+  }
+  next();
+}

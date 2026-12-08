@@ -132,14 +132,32 @@ All other venue types (conference hall, auditorium, concert arena, other) have a
 
 On **My tickets** (`/my-tickets`) every order has its own **Print tickets** button, which prints only that order's tickets with print-specific styles, one QR code per seat. A ticket code can be copied for manual entry at the gate.
 
+### Ticket transfer
+
+A ticket can be sent to another email with the **Transfer** button on **My tickets**.
+
+- The ticket gets a **new `qrToken` the moment it is transferred**, so the old QR (and any screenshot or copy of it) stops working straight away. The ticket id is no longer accepted at the gate for a transferred ticket either.
+- If the email already has an account the ticket moves right away. If not, the transfer is **pending**: the sender sees "Transfer pending" and no QR, and the ticket moves to the new person the first time they sign up or sign in with that email (Google, password or the emailed code). The sender can cancel while it is pending.
+- Not allowed once the ticket is checked in, the event started or was cancelled, or after 5 transfers of the same ticket. Every transfer is kept in the `TicketTransfer` table.
+- `Ticket.ownerId` is who holds the ticket now. The buyer stays on the `Order`. Event update emails go to the current holders, and the check-in screen shows the holder's email.
+
+### Live QR codes (anti screenshot)
+
+An organizer can switch on **Live QR codes** for an event (when creating it, or later on its edit page). Then:
+
+- The ticket page shows a QR that is replaced every 25 seconds. A code is `v1.<ticketId>.<time>.<signature>`, signed with HMAC-SHA256 (key derived from `JWT_SECRET`) and accepted for about 60 seconds.
+- The signature also covers the ticket's current `qrToken`, so a transfer kills all older codes at once. The check-in route refuses the plain token and the ticket id for these events.
+- The confirmation email and the checkout response contain no QR and no ticket code for these events, and the print view only says "Open My tickets on your phone".
+- The trade-off: holders need internet at the gate and must open the page on their phone. Turning the option on or off after sales emails all ticket holders.
+
 ---
 
 ## Tech Stack
 
 | Category | Technology |
 |---|---|
-| **Frontend** | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Framer Motion, Zustand, TanStack Query, Socket.IO Client, html5-qrcode |
-| **Backend** | Node.js 20, Express, TypeScript, Zod, JWT (httpOnly cookies), Socket.IO, BullMQ, Redis, Pino, Resend, QRCode |
+| **Frontend** | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Framer Motion, Zustand, TanStack Query, Socket.IO Client, html5-qrcode, @react-oauth/google |
+| **Backend** | Node.js 20, Express, TypeScript, Zod, JWT (httpOnly cookies), Google sign-in (google-auth-library), Socket.IO, BullMQ, Redis, Pino, Resend, QRCode |
 | **Database** | PostgreSQL 16, Prisma ORM with raw atomic `$queryRaw` statements |
 | **Tooling** | pnpm workspaces, Docker (multi-stage) + Docker Compose, GitHub Actions |
 
@@ -244,7 +262,7 @@ Change host ports with `POSTGRES_PORT`, `REDIS_PORT`, `DOCKER_API_PORT` and `DOC
 
 The seed creates four events: a cinema (60 seats, three showtimes), a conference hall (150), an auditorium (240) and a concert arena (400). Even without seeding, the API creates the organizer account on start-up if no organizer exists (`ORGANIZER_EMAIL` / `ORGANIZER_PASSWORD`).
 
-New customers register with an emailed 6-digit code. In development (`NODE_ENV` is not `production`) the API also returns the code in its response and prints it in the API log, so no email provider is needed.
+New customers register with Google or with an emailed 6-digit code. In development (`NODE_ENV` is not `production`) the API also returns the code in its response and prints it in the API log, so no email provider is needed.
 
 ---
 
@@ -280,7 +298,9 @@ The full list with comments is in [`.env.example`](./.env.example). The ones you
 | `REDIS_URL` | API | Redis URL (`redis://localhost:6379` for local Docker or `rediss://...` for Upstash) |
 | `JWT_SECRET` | API | Session signing key; must be unique and 32+ characters in production |
 | `CLIENT_URL` | API | Comma-separated exact frontend origins allowed by CORS |
-| `ORGANIZER_EMAIL`, `ORGANIZER_PASSWORD` | API | Organizer account created on first start |
+| `ORGANIZER_EMAIL`, `ORGANIZER_PASSWORD` | API | Organizer account created on first start. This account is the **owner**, the only one who can invite organizers |
+| `GOOGLE_CLIENT_ID` | API | Google OAuth Client ID. Leave empty to switch Google sign-in off |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Web | Same Client ID, shows the Google button (set in `apps/web/.env`) |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | API | Email delivery (required in production) |
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SOCKET_URL` | Web | Where the browser finds the API (default `http://localhost:4000`; set in `apps/web/.env`) |
 
@@ -290,9 +310,34 @@ The full list with comments is in [`.env.example`](./.env.example). The ones you
 
 | Role | How it is created | Can do |
 |---|---|---|
-| **ORGANIZER** | The single account created at API start-up (or by the seed) | Use the `/organizer` dashboard: create, edit and delete their own events, manage cinema showtimes and tier prices, see revenue and occupancy, create and remove staff accounts |
-| **STAFF** | Created by the organizer in the dashboard | Use `/staff/scanner` (camera QR scanner or manual code entry) to check tickets in |
-| **CUSTOMER** | Self-registration on `/login` | Browse events, pick showtimes and seats, hold seats for 5 minutes, check out, view and print tickets |
+| **ORGANIZER (owner)** | The account created at API start-up from `ORGANIZER_EMAIL` (or by the seed) | Everything an organizer can do, and also invite new organizers from the dashboard |
+| **ORGANIZER** | Invited by the owner | Use the `/organizer` dashboard: create, edit, duplicate and delete their own events, manage cinema showtimes and tier prices, see revenue, occupancy and sales analytics, download attendee lists as CSV, invite and remove their own gate staff |
+| **STAFF** | Invited by an organizer | Use `/staff/scanner` (camera QR scanner or manual code entry) to check in tickets for **that organizer's events only** |
+| **CUSTOMER** | Anyone who signs up with Google or with email | Browse events, pick showtimes and seats, hold seats for 5 minutes, check out, view, print and transfer tickets |
+
+### How a new person gets their role
+
+Google (or the emailed code) only proves **who** someone is. The role always comes from the database, never from the browser.
+
+1. Everyone who signs up is a `CUSTOMER`.
+2. An organizer invites a staff member by email (or the owner invites an organizer). This saves an `Invite` row for that email that is valid for 7 days, and sends them an email.
+3. The next time that email signs in (with Google, a password, or the signup code), the invite is applied: their role changes and, for staff, they are linked to the organizer who invited them. The sign-in must use that exact email.
+4. Removing a staff member turns them back into a normal `CUSTOMER`, so their own tickets are kept. The role is re-read from the database on every request, so access changes take effect straight away.
+
+If one email has both an organizer invite and a staff invite, the organizer invite wins. An organizer is never downgraded by a staff invite.
+
+---
+
+## Google sign-in
+
+The login page shows a "Continue with Google" button when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set. The browser gets an ID token from Google and sends it to `POST /api/auth/google`. The API checks the token with `google-auth-library` (right audience, verified email) and then sets the same httpOnly cookie as a password login. If the email already has a password account, Google is linked to it.
+
+**Setup**
+
+1. In [Google Cloud Console](https://console.cloud.google.com/) create a project and open *APIs & Services > OAuth consent screen*. Choose *External* and add your own email as a test user (while the app is in Testing mode only test users can sign in).
+2. Open *Credentials > Create credentials > OAuth client ID > Web application*.
+3. Under *Authorized JavaScript origins* add `http://localhost:3000` (and `http://localhost:3001` for the full Docker stack, and your Vercel URL in production). No redirect URI is needed.
+4. Copy the Client ID into `GOOGLE_CLIENT_ID` in the root `.env` and into `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in `apps/web/.env`, then restart both apps.
 
 ---
 
@@ -304,6 +349,7 @@ The full list with comments is in [`.env.example`](./.env.example). The ones you
 | `POST` | `/api/auth/register/send-otp` | Send a 6-digit signup code | Public |
 | `POST` | `/api/auth/register/verify-otp` | Verify the code and create the customer account | Public |
 | `POST` | `/api/auth/login` | Sign in (sets an httpOnly cookie) | Public |
+| `POST` | `/api/auth/google` | Sign in or sign up with a Google ID token | Public |
 | `POST` | `/api/auth/forgot-password` | Send a password-reset code | Public |
 | `POST` | `/api/auth/reset-password` | Verify the code and set a new password | Public |
 | `POST` | `/api/auth/logout` | Clear the session cookie | Public |
@@ -315,16 +361,26 @@ The full list with comments is in [`.env.example`](./.env.example). The ones you
 | `POST` | `/api/events/:id/hold` | Atomically hold seats for 5 minutes | Signed in |
 | `POST` | `/api/events/:id/release` | Release held seats | Signed in |
 | `POST` | `/api/orders/confirm` | Confirm held seats, create tickets, send the email | Signed in |
-| `GET` | `/api/orders/my-tickets` | The user's confirmed orders with QR codes | Signed in |
-| `POST` | `/api/tickets/check-in` | Check a ticket in by QR token or ticket ID | Staff / Organizer |
+| `GET` | `/api/orders/my-tickets` | The tickets the user holds now (grouped by order), with QR codes, pending transfers and whether they can be transferred | Signed in |
+| `POST` | `/api/tickets/:id/transfer` | Send a ticket to another email (the old QR stops working) | Ticket holder |
+| `DELETE` | `/api/tickets/:id/transfer` | Cancel a transfer that nobody has accepted yet | Ticket holder |
+| `GET` | `/api/tickets/:id/qr` | A fresh live QR for a ticket at a live QR event | Ticket holder |
+| `POST` | `/api/tickets/check-in` | Check a ticket in by QR token or ticket ID (only for events of the staff member's organizer, or the organizer's own events) | Staff / Organizer |
 | `GET` | `/api/organizer/stats` | Dashboard totals and per-event stats | Organizer |
+| `GET` | `/api/organizer/analytics` | Sales per day and revenue by tier. Query: `days` (7, 30, 90, 365) and optional `eventId` | Organizer |
+| `GET` | `/api/organizer/events/:id/attendees.csv` | Attendee list of an event as a CSV file | Organizer (own event) |
+| `POST` | `/api/organizer/events/:id/duplicate` | Copy an event (seat map, prices, showtimes) to a new date | Organizer (own event) |
 | `POST` | `/api/organizer/events` | Create an event (capacity-driven seat map, cinema showtimes) | Organizer |
 | `GET` / `PUT` / `DELETE` | `/api/organizer/events/:id` | Read for editing / update / delete one of your events | Organizer |
 | `GET` | `/api/organizer/events/:id/stats` | Tier, show and check-in breakdown | Organizer |
 | `POST` | `/api/organizer/events/:id/shows` | Add a showtime (cinema) | Organizer |
 | `PUT` / `DELETE` | `/api/organizer/events/:id/shows/:showId` | Change or remove a showtime (blocked when tickets are sold) | Organizer |
-| `GET` / `POST` | `/api/organizer/staff` | List / create staff accounts | Organizer |
-| `DELETE` | `/api/organizer/staff/:id` | Remove a staff account | Organizer |
+| `GET` / `POST` | `/api/organizer/staff` | List my staff and pending invites / invite a staff member by email | Organizer |
+| `DELETE` | `/api/organizer/staff/:id` | Remove a staff member's scanner access (they stay a customer) | Organizer |
+| `DELETE` | `/api/organizer/staff/invites/:id` | Cancel a staff invite that has not been used | Organizer |
+| `GET` | `/api/organizer/organizers` | List organizers and pending organizer invites | Owner |
+| `POST` | `/api/organizer/organizers/invite` | Invite a new organizer by email | Owner |
+| `DELETE` | `/api/organizer/organizers/invites/:id` | Cancel an organizer invite that has not been used | Owner |
 
 ---
 

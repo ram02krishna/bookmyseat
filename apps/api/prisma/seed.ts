@@ -28,6 +28,7 @@ async function main() {
   await prisma.show.deleteMany();
   await prisma.event.deleteMany();
   await prisma.venue.deleteMany();
+  await prisma.invite.deleteMany();
   await prisma.user.deleteMany();
 
   // 2. Create users
@@ -46,6 +47,8 @@ async function main() {
       email: 'staff@eventseat.com',
       passwordHash,
       role: Role.STAFF,
+      // this staff member checks in tickets for the demo organizer's events
+      staffOfId: organizer.id,
     },
   });
 

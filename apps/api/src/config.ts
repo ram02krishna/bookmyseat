@@ -16,6 +16,8 @@ const envSchema = z.object({
   JWT_SECRET: z.string().default('supersecretdevkey1234567890_min32chars'),
   ORGANIZER_EMAIL: z.string().email().default('organizer@eventseat.com'),
   ORGANIZER_PASSWORD: z.string().default('password123'),
+  // Google sign-in is switched off when this is empty
+  GOOGLE_CLIENT_ID: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM_EMAIL: z.string().optional(),
   RESEND_TICKETS_FROM_EMAIL: z.string().optional(),

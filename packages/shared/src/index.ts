@@ -8,11 +8,16 @@ export interface HealthResponse {
   redis?: string;
 }
 
-export const CreateStaffSchema = z.object({
+// used to invite a staff member (by an organizer) or a new organizer (by the owner)
+export const InviteSchema = z.object({
   email: z.string().email('Invalid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
 });
-export type CreateStaffInput = z.infer<typeof CreateStaffSchema>;
+export type InviteInput = z.infer<typeof InviteSchema>;
+
+export const GoogleLoginSchema = z.object({
+  credential: z.string().min(1, 'Google credential is required'),
+});
+export type GoogleLoginInput = z.infer<typeof GoogleLoginSchema>;
 
 export const LoginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -135,6 +140,8 @@ export const CreateEventSchema = z
     location: nullableTextSchema(300, 'Location').optional(),
     imageUrl: nullableHttpUrlSchema('Image').optional(),
     trailerUrl: nullableHttpUrlSchema('Trailer').optional(),
+    // live rotating QR instead of a fixed one
+    secureQr: z.boolean().optional(),
     pricing: PricingSchema.optional(), // tier -> priceCents override
     totalSeats: seatCountSchema,
     shows: z.array(CreateShowSchema).max(60, 'A cinema event can have at most 60 show timings').optional(),
@@ -211,6 +218,7 @@ export const UpdateEventSchema = z
     location: nullableTextSchema(300, 'Location').optional(),
     imageUrl: nullableHttpUrlSchema('Image').optional(),
     trailerUrl: nullableHttpUrlSchema('Trailer').optional(),
+    secureQr: z.boolean().optional(),
     pricing: PricingSchema.optional(),
     totalSeats: seatCountSchema.optional(),
     // optimistic lock timestamp to avoid overwriting concurrent edits
@@ -240,6 +248,18 @@ export const ConfirmOrderSchema = z.object({
   idempotencyKey: z.string().uuid('Invalid idempotency key').optional(),
 });
 export type ConfirmOrderInput = z.infer<typeof ConfirmOrderSchema>;
+
+export const TransferTicketSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+});
+export type TransferTicketInput = z.infer<typeof TransferTicketSchema>;
+
+// copy an event to a new date. The title is optional ("Copy of ..." is used when it is empty)
+export const DuplicateEventSchema = z.object({
+  title: z.string().trim().min(2, 'Event title is required').max(150, 'Title must be at most 150 characters').optional(),
+  startsAt: z.string().datetime('Must be a valid ISO datetime string'),
+});
+export type DuplicateEventInput = z.infer<typeof DuplicateEventSchema>;
 
 export const CheckInSchema = z.object({
   qrToken: z.string().min(1, 'Token or Ticket ID is required'),

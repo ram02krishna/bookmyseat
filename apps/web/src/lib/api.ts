@@ -41,3 +41,24 @@ export async function apiFetch<T = any>(endpoint: string, options: RequestInit =
 
   return data as T;
 }
+
+// Downloads a file from the API (for example a CSV) and saves it with the given name
+export async function downloadFile(endpoint: string, fileName: string): Promise<void> {
+  const res = await fetch(`${API_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`, {
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(data.error || data.message || `Download failed with status ${res.status}`, res.status, data);
+  }
+
+  const blobUrl = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}

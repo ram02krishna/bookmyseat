@@ -5,15 +5,19 @@ import { prisma } from '../db';
 import { validateBody } from '../middleware/validate';
 import {
   LoginSchema,
+  GoogleLoginSchema,
   SendOtpRegisterSchema,
   VerifyOtpRegisterSchema,
   ForgotPasswordSchema,
   ResetPasswordSchema,
 } from '@repo/shared';
 import { AppError } from '../errors';
-import { signToken, requireAuth } from '../middleware/auth';
+import { signToken, requireAuth, isOwnerEmail } from '../middleware/auth';
 import { config } from '../config';
-import { Role } from '@prisma/client';
+import { Role, User } from '@prisma/client';
+import { OAuth2Client } from 'google-auth-library';
+import { claimPendingTransfers } from '../services/ticketTransfer.service';
+import { logger } from '../logger';
 import { redisConnection } from '../redis';
 import { sendOtpEmail } from '../services/email.service';
 import { rateLimit } from '../middleware/rateLimit';
@@ -61,6 +65,50 @@ const codeSendLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, message: '
 authRouter.use((req, res, next) =>
   req.method === 'GET' || req.path === '/logout' ? next() : authLimiter(req, res, next),
 );
+
+const googleClient = new OAuth2Client(config.GOOGLE_CLIENT_ID);
+
+// if this email has a pending invite, give the user the invited role.
+// organizers never get downgraded, and an invite for a staff member links them to the organizer who sent it
+async function applyInvite(user: User): Promise<User> {
+  if (user.role === Role.ORGANIZER) return user;
+
+  const invites = await prisma.invite.findMany({
+    where: { email: user.email, usedAt: null, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (invites.length === 0) return user;
+
+  // an organizer invite wins over a staff invite
+  const invite = invites.find((i) => i.role === Role.ORGANIZER) ?? invites[0]!;
+
+  const [, updated] = await prisma.$transaction([
+    prisma.invite.updateMany({
+      where: { id: { in: invites.map((i) => i.id) } },
+      data: { usedAt: new Date() },
+    }),
+    prisma.user.update({
+      where: { id: user.id },
+      data: {
+        role: invite.role,
+        staffOfId: invite.role === Role.STAFF ? invite.invitedById : null,
+      },
+    }),
+  ]);
+  return updated;
+}
+
+// everything that should happen once we know who the person is (their email is verified at this point)
+async function afterSignIn(user: User): Promise<User> {
+  const updated = await applyInvite(user);
+  // tickets that friends sent to this email before the account existed
+  await claimPendingTransfers(updated).catch((err) => logger.error(err, 'Could not claim ticket transfers'));
+  return updated;
+}
+
+function publicUser(user: User) {
+  return { id: user.id, email: user.email, role: user.role, name: user.name, isOwner: user.role === Role.ORGANIZER && isOwnerEmail(user.email) };
+}
 
 // 1. Send OTP for Registration
 authRouter.post(
@@ -154,13 +202,15 @@ authRouter.post(
         return next(new AppError(409, 'Email already registered. Please sign in.'));
       }
 
-      const user = await prisma.user.create({
+      let user = await prisma.user.create({
         data: {
           email,
           passwordHash,
           role: Role.CUSTOMER,
         },
       });
+      // the email is verified by the code, so a pending invite for it can be used now
+      user = await afterSignIn(user);
 
       await redisConnection.del(`reg_otp:${email}`);
 
@@ -172,11 +222,7 @@ authRouter.post(
 
       res.cookie('token', token, COOKIE_OPTIONS);
       return res.status(201).json({
-        user: {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-        },
+        user: publicUser(user),
         message: 'Account verified and created successfully',
       });
     } catch (err) {
@@ -285,6 +331,7 @@ authRouter.post(
       }
 
       await redisConnection.del(`pwd_reset:${email}`);
+      updatedUser = await afterSignIn(updatedUser);
 
       const token = signToken({
         userId: updatedUser.id,
@@ -295,11 +342,7 @@ authRouter.post(
       res.cookie('token', token, COOKIE_OPTIONS);
       return res.status(200).json({
         message: 'Password successfully reset. You are now signed in.',
-        user: {
-          id: updatedUser.id,
-          email: updatedUser.email,
-          role: updatedUser.role,
-        },
+        user: publicUser(updatedUser),
       });
     } catch (err) {
       next(err);
@@ -316,8 +359,9 @@ authRouter.post(
       const email = req.body.email.trim().toLowerCase();
       const { password } = req.body;
 
-      const user = await prisma.user.findUnique({ where: { email } });
-      if (!user) {
+      let user = await prisma.user.findUnique({ where: { email } });
+      // google-only accounts have no password, so they can't log in here
+      if (!user || !user.passwordHash) {
         await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
         return next(new AppError(401, 'Invalid email or password'));
       }
@@ -327,6 +371,8 @@ authRouter.post(
         return next(new AppError(401, 'Invalid email or password'));
       }
 
+      user = await afterSignIn(user);
+
       const token = signToken({
         userId: user.id,
         email: user.email,
@@ -334,13 +380,68 @@ authRouter.post(
       });
 
       res.cookie('token', token, COOKIE_OPTIONS);
-      return res.status(200).json({
-        user: {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-        },
+      return res.status(200).json({ user: publicUser(user) });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// Sign in / sign up with Google. The browser sends the ID token it got from Google,
+// we check it and then use our own cookie, same as a password login.
+authRouter.post(
+  '/google',
+  validateBody(GoogleLoginSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!config.GOOGLE_CLIENT_ID) {
+        return next(new AppError(503, 'Google sign-in is not set up on this server'));
+      }
+
+      let info;
+      try {
+        const ticket = await googleClient.verifyIdToken({
+          idToken: req.body.credential,
+          audience: config.GOOGLE_CLIENT_ID,
+        });
+        info = ticket.getPayload();
+      } catch {
+        return next(new AppError(401, 'Invalid Google sign-in. Please try again.'));
+      }
+
+      // never trust an email that Google has not verified
+      if (!info?.email || !info.email_verified) {
+        return next(new AppError(401, 'Your Google email address is not verified'));
+      }
+      const email = info.email.trim().toLowerCase();
+
+      let user = await prisma.user.findUnique({ where: { email } });
+
+      if (!user) {
+        // brand new person: always a customer, an invite below can change that
+        user = await prisma.user.create({
+          data: { email, googleId: info.sub, name: info.name ?? null, role: Role.CUSTOMER },
+        });
+      } else if (!user.googleId) {
+        // they already had a password account with this email, so link Google to it
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { googleId: info.sub, name: user.name ?? info.name ?? null },
+        });
+      } else if (user.googleId !== info.sub) {
+        return next(new AppError(401, 'This email is linked to a different Google account'));
+      }
+
+      user = await afterSignIn(user);
+
+      const token = signToken({
+        userId: user.id,
+        email: user.email,
+        role: user.role,
       });
+
+      res.cookie('token', token, COOKIE_OPTIONS);
+      return res.status(200).json({ user: publicUser(user) });
     } catch (err) {
       next(err);
     }
@@ -358,14 +459,16 @@ authRouter.get('/me', requireAuth, async (req: Request, res: Response, next: Nex
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.userId },
-      select: { id: true, email: true, role: true, createdAt: true },
+      select: { id: true, email: true, name: true, role: true, createdAt: true },
     });
 
     if (!user) {
       return next(new AppError(404, 'User not found'));
     }
 
-    return res.status(200).json({ user });
+    return res.status(200).json({
+      user: { ...user, isOwner: user.role === Role.ORGANIZER && isOwnerEmail(user.email) },
+    });
   } catch (err) {
     next(err);
   }

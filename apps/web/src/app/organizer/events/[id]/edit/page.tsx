@@ -25,6 +25,7 @@ interface EditData {
     location: string | null;
     imageUrl: string | null;
     trailerUrl: string | null;
+    secureQr: boolean;
     startsAt: string;
     status: string;
     updatedAt: string;
@@ -96,6 +97,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     PREMIUM: '',
     STANDARD: '',
   });
+  const [secureQr, setSecureQr] = useState(false);
   // only fill from server once so show edits (which bump updatedAt) don't wipe unsaved edits
   const [formReady, setFormReady] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -120,6 +122,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       PREMIUM: paiseToRupees(data.pricing.PREMIUM),
       STANDARD: paiseToRupees(data.pricing.STANDARD),
     });
+    setSecureQr(data.event.secureQr);
     setFormReady(true);
     setReviewing(false);
     setAcknowledged(false);
@@ -180,6 +183,10 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       payload.trailerUrl = optionalText(form.trailerUrl) ?? null;
       labels.push(form.trailerUrl.trim() ? 'Trailer URL updated' : 'Trailer URL removed');
     }
+    if (secureQr !== e.secureQr) {
+      payload.secureQr = secureQr;
+      labels.push(secureQr ? 'Live QR codes turned on' : 'Live QR codes turned off');
+    }
 
     const total = Number(form.totalSeats);
     if (!form.totalSeats.trim() || !Number.isInteger(total) || total < 1 || total > MAX_SEATS_PER_EVENT) {
@@ -211,7 +218,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     if (Object.keys(pricing).length) payload.pricing = pricing;
 
     return { payload, labels, error: err };
-  }, [data, form]);
+  }, [data, form, secureQr]);
 
   const affectsCustomers =
     !!data && data.seating.sold > 0 && ('startsAt' in diff.payload || 'venueName' in diff.payload || 'location' in diff.payload);
@@ -471,6 +478,22 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
               <input id="imageUrl" type="url" value={form.imageUrl} onChange={set('imageUrl')} placeholder="https://…" className={field} />
             </div>
           )}
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3">
+            <input
+              type="checkbox"
+              checked={secureQr}
+              onChange={(e) => setSecureQr(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]"
+            />
+            <span className="text-sm">
+              <span className="font-medium">Live QR codes (anti screenshot)</span>
+              <span className="mt-0.5 block text-xs text-ink-3">
+                Tickets show a QR that changes every few seconds, so a screenshot can’t be shared. Holders need internet at the gate and
+                must open My tickets on their phone (no printouts). Changing this emails everyone who already holds a ticket.
+              </span>
+            </span>
+          </label>
 
           <div>
             <label className="field-label" htmlFor="totalSeats">

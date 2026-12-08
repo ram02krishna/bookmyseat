@@ -15,8 +15,10 @@ export interface SendTicketsEmailParams {
     seatLabel: string;
     tier: string;
     priceCents: number;
-    qrDataUrl: string;
+    qrDataUrl?: string | null;
   }>;
+  // live QR events: the email must not contain a QR or a ticket code that could be shared
+  secureQr?: boolean;
 }
 
 // Resend sandbox sender; override with RESEND_FROM_EMAIL once a domain is verified
@@ -27,6 +29,12 @@ function ticketsUrl(): string {
   if (config.CLIENT_TICKETS_URL) return config.CLIENT_TICKETS_URL;
   const origin = config.CLIENT_URL.split(',')[0]?.trim().replace(/\/$/, '') || 'http://localhost:3000';
   return `${origin}/my-tickets`;
+}
+
+// where the invite email sends people to sign in
+function loginUrl(): string {
+  const origin = config.CLIENT_URL.split(',')[0]?.trim().replace(/\/$/, '') || 'http://localhost:3000';
+  return `${origin}/login`;
 }
 
 function otpSender(): string {
@@ -283,7 +291,7 @@ function renderEventSummaryBox(params: {
 }
 
 export async function sendTicketConfirmationEmail(params: SendTicketsEmailParams) {
-  const { toEmail, orderId, eventTitle, startsAt, venueName, location, tickets } = params;
+  const { toEmail, orderId, eventTitle, startsAt, venueName, location, tickets, secureQr } = params;
 
   const viewTicketsUrl = ticketsUrl();
 
@@ -308,6 +316,30 @@ export async function sendTicketConfirmationEmail(params: SendTicketsEmailParams
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`;
+
+      // live QR events: no QR image and no ticket code in the email
+      if (secureQr) {
+        return `
+        <div style="background-color: ${EMAIL_THEME.surface}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 10px; margin-bottom: 12px; padding: 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; margin-bottom: 6px;">
+            <tr>
+              <td align="left" valign="middle" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: ${tierColor};">
+                ${escapeHtml(t.tier)}
+              </td>
+              <td align="right" valign="middle" style="font-size: 12px; font-weight: 600; color: ${EMAIL_THEME.ok}; white-space: nowrap;">
+                Live QR entry
+              </td>
+            </tr>
+          </table>
+          <div style="font-family: ${FONT_DISPLAY}; font-size: 18px; font-weight: 700; color: ${EMAIL_THEME.ink}; line-height: 1.25; margin-bottom: 3px; word-break: break-word;">
+            ${escapeHtml(t.seatLabel)}
+          </div>
+          <div style="font-size: 13px; font-weight: 600; color: ${EMAIL_THEME.ink3};">
+            ${formattedPrice}
+          </div>
+        </div>
+      `;
+      }
 
       return `
         <div style="background-color: ${EMAIL_THEME.surface}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 10px; margin-bottom: 12px; overflow: hidden;">
@@ -381,7 +413,9 @@ export async function sendTicketConfirmationEmail(params: SendTicketsEmailParams
     </div>
 
     <div style="margin-top: 16px; background-color: ${EMAIL_THEME.okSoft}; border: 1px solid ${EMAIL_THEME.okBorder}; border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.5; color: ${EMAIL_THEME.ok};">
-      <strong>At the door:</strong> Show the QR code above on your phone. Staff scan it once at entry—no printout needed.
+      ${secureQr
+        ? '<strong>At the door:</strong> Open <em>My tickets</em> on your phone and show the live QR code. It refreshes every few seconds, so a screenshot or printout will not work.'
+        : '<strong>At the door:</strong> Show the QR code above on your phone. Staff scan it once at entry—no printout needed.'}
     </div>
 
     <div style="margin-top: 22px; text-align: center;">
@@ -603,5 +637,148 @@ export async function sendEventUpdatedEmail(params: SendEventUpdatedEmailParams)
     }
   } catch (err) {
     logger.error(err, `Failed to send event update email to ${toEmail}`);
+  }
+}
+
+export interface SendInviteEmailParams {
+  toEmail: string;
+  role: 'STAFF' | 'ORGANIZER';
+  invitedByEmail: string;
+}
+
+export async function sendInviteEmail(params: SendInviteEmailParams) {
+  const { toEmail, role, invitedByEmail } = params;
+  const isStaff = role === 'STAFF';
+  const signInUrl = loginUrl();
+
+  const roleText = isStaff
+    ? 'scan tickets at the gate'
+    : 'create and manage your own events';
+
+  const bodyHtml = `
+    <p style="margin: 18px 0 0 0; font-size: 14px; line-height: 1.6; color: ${EMAIL_THEME.ink2};">
+      <strong style="color: ${EMAIL_THEME.ink};">${escapeHtml(invitedByEmail)}</strong> invited you to ${roleText} on SeatLock.
+      Sign in with this email address (${escapeHtml(toEmail)}) using Google or your password
+      and the access is added to your account. No account yet? Sign up with the same email.
+    </p>
+
+    <div style="margin-top: 22px; text-align: center;">
+      <a
+        href="${escapeHtml(signInUrl)}"
+        class="cta-btn"
+        style="display: inline-block; background-color: ${EMAIL_THEME.accent}; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 11px 24px; border-radius: 8px;"
+      >
+        Sign in to SeatLock &rarr;
+      </a>
+    </div>
+
+    <p style="margin: 18px 0 0 0; font-size: 12px; line-height: 1.5; color: ${EMAIL_THEME.ink3}; text-align: center;">
+      This invite is valid for 7 days.
+    </p>
+  `;
+
+  const heading = isStaff ? 'You are invited as gate staff' : 'You are invited as an organizer';
+  const html = renderEmailShell({
+    pageTitle: heading,
+    maxWidth: 500,
+    badgeText: 'Invitation',
+    badgeStyle: { bg: EMAIL_THEME.accentSoft, border: EMAIL_THEME.accentBorder, text: EMAIL_THEME.accent },
+    heading,
+    bodyHtml,
+    footerHtml: `If you were not expecting this, you can safely ignore this email.<br />&copy; SeatLock &middot; All rights reserved`,
+  });
+
+  try {
+    if (!resend) {
+      logger.info(`[Resend Mock] ${role} invite email for ${toEmail} (from ${invitedByEmail})`);
+      return;
+    }
+    const overrideEmail = config.RESEND_OVERRIDE_EMAIL;
+    const recipient = overrideEmail || (toEmail.endsWith('@example.com') ? 'delivered@resend.dev' : toEmail);
+    const result = await resend.emails.send({
+      from: otpSender(),
+      to: recipient,
+      subject: heading + ' - SeatLock',
+      html,
+    });
+    if (result.error) {
+      logger.error(`Resend API Error: ${result.error.message} (code: ${result.error.name})`);
+    }
+  } catch (err) {
+    logger.error(err, `Failed to send invite email to ${toEmail}`);
+  }
+}
+
+export interface SendTicketTransferEmailParams {
+  toEmail: string;
+  fromEmail: string;
+  eventTitle: string;
+  startsAt: Date;
+  venueName: string;
+  location?: string | null;
+  seatLabel: string;
+  tier: string;
+  hasAccount: boolean;
+}
+
+export async function sendTicketTransferEmail(params: SendTicketTransferEmailParams) {
+  const { toEmail, fromEmail, eventTitle, startsAt, venueName, location, seatLabel, tier, hasAccount } = params;
+  const viewTicketsUrl = hasAccount ? ticketsUrl() : loginUrl();
+  const formattedDate = formatEventDateTimeIST(startsAt);
+
+  const bodyHtml = `
+    ${renderEventSummaryBox({ eventTitle, formattedDate, venueName, location })}
+
+    <div style="margin-top: 16px; background-color: ${EMAIL_THEME.surface}; border: 1px solid ${EMAIL_THEME.line}; border-radius: 10px; padding: 14px 16px;">
+      <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: ${EMAIL_THEME.ink3};">${escapeHtml(tier)}</div>
+      <div style="font-family: ${FONT_DISPLAY}; font-size: 18px; font-weight: 700; color: ${EMAIL_THEME.ink}; margin-top: 2px;">${escapeHtml(seatLabel)}</div>
+    </div>
+
+    <p style="margin: 16px 0 0 0; font-size: 13px; line-height: 1.6; color: ${EMAIL_THEME.ink2};">
+      ${hasAccount
+        ? 'The ticket is already in your account. Open <strong>My tickets</strong> to see its QR code.'
+        : `You don’t have a SeatLock account yet. Sign up with this email address (${escapeHtml(toEmail)}) and the ticket will appear in <strong>My tickets</strong>.`}
+    </p>
+
+    <div style="margin-top: 22px; text-align: center;">
+      <a
+        href="${escapeHtml(viewTicketsUrl)}"
+        class="cta-btn"
+        style="display: inline-block; background-color: ${EMAIL_THEME.accent}; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 11px 24px; border-radius: 8px;"
+      >
+        ${hasAccount ? 'View my tickets' : 'Sign up to get your ticket'} &rarr;
+      </a>
+    </div>
+  `;
+
+  const html = renderEmailShell({
+    pageTitle: `Ticket for ${eventTitle}`,
+    maxWidth: 540,
+    badgeText: 'Ticket received',
+    badgeStyle: { bg: EMAIL_THEME.okSoft, border: EMAIL_THEME.okBorder, text: EMAIL_THEME.ok },
+    heading: 'Someone sent you a ticket',
+    subheading: `<strong>${escapeHtml(fromEmail)}</strong> transferred a ticket for <strong>${escapeHtml(eventTitle)}</strong> to you.`,
+    bodyHtml,
+    footerHtml: `Not expecting this? You can ignore this email.<br />&copy; SeatLock &middot; Real-time Event Seating &amp; Ticketing`,
+  });
+
+  try {
+    if (!resend) {
+      logger.info(`[Resend Mock] Ticket transfer email for ${toEmail} from ${fromEmail} (${eventTitle})`);
+      return;
+    }
+    const overrideEmail = config.RESEND_OVERRIDE_EMAIL;
+    const recipient = overrideEmail || (toEmail.endsWith('@example.com') ? 'delivered@resend.dev' : toEmail);
+    const result = await resend.emails.send({
+      from: ticketsSender(),
+      to: recipient,
+      subject: `${fromEmail} sent you a ticket for ${eventTitle}`,
+      html,
+    });
+    if (result.error) {
+      logger.error(`Resend API Error: ${result.error.message} (code: ${result.error.name})`);
+    }
+  } catch (err) {
+    logger.error(err, `Failed to send ticket transfer email to ${toEmail}`);
   }
 }

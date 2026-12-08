@@ -56,6 +56,7 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: supersecretdevkey1234567890_min32chars
       CLIENT_URL: http://localhost:${DOCKER_WEB_PORT:-3001}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     ports:
       - "${DOCKER_API_PORT:-4000}:4000"
     healthcheck:
@@ -73,6 +74,7 @@ services:
       args:
         NEXT_PUBLIC_API_URL: http://localhost:${DOCKER_API_PORT:-4000}
         NEXT_PUBLIC_SOCKET_URL: http://localhost:${DOCKER_API_PORT:-4000}
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     container_name: seat_lock_web
     restart: unless-stopped
     depends_on:

@@ -3,13 +3,15 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink, Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { Copy, Download, ExternalLink, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { apiFetch, downloadFile } from '@/lib/api';
 import { formatINR, formatEventDateTime } from '@/lib/format';
 import { VenueBadge, VENUE_LABELS, VenueTypeKey } from '@/components/venue-badge';
 import { MAX_SEATS_PER_EVENT, MAX_SEATS_PER_ROW, optionalText, parseCount, previewSeating } from '@/lib/seating';
 import { localNowForInput, rupeesToPaise, sortShows } from '@/lib/shows';
 import { DeleteEventModal } from '@/components/DeleteEventModal';
+import { DuplicateEventModal } from '@/components/duplicate-event-modal';
+import { SalesAnalytics } from '@/components/sales-analytics';
 import { ShowManager, type ShowTimingItem } from '@/components/ShowManager';
 
 const PRESETS: Record<VenueTypeKey, { venue: string; vip: string; premium: string; standard: string; blurb: string }> = {
@@ -55,11 +57,60 @@ interface DashboardData {
   }>;
 }
 
-interface StaffMember {
+interface AccessPerson {
   id: string;
   email: string;
   createdAt: string;
 }
+
+interface PendingInvite {
+  id: string;
+  email: string;
+  expiresAt: string;
+}
+
+// the staff box and the "organizers" box (owner only) work the same way, only the urls and texts differ
+interface AccessConfig {
+  heading: string;
+  blurb: React.ReactNode;
+  queryKey: string[];
+  listUrl: string;
+  inviteUrl: string;
+  cancelUrl: (id: string) => string;
+  removeUrl?: (id: string) => string;
+  peopleKey: 'staff' | 'organizers';
+  emptyText: string;
+  doneText: (email: string) => string;
+}
+
+const STAFF_ACCESS: AccessConfig = {
+  heading: 'Gate staff',
+  blurb: (
+    <>
+      Staff can scan tickets for your events at <Link href="/staff/scanner" className="underline">the scanner</Link>, and nothing else.
+    </>
+  ),
+  queryKey: ['organizer', 'staff'],
+  listUrl: '/api/organizer/staff',
+  inviteUrl: '/api/organizer/staff',
+  cancelUrl: (id) => `/api/organizer/staff/invites/${id}`,
+  removeUrl: (id) => `/api/organizer/staff/${id}`,
+  peopleKey: 'staff',
+  emptyText: 'No staff yet.',
+  doneText: (email) => `Invite sent to ${email}. They get scanner access the next time they sign in with that email.`,
+};
+
+const ORGANIZER_ACCESS: AccessConfig = {
+  heading: 'Organizers',
+  blurb: 'Only you (the owner account) can invite organizers. Each organizer manages their own events.',
+  queryKey: ['organizer', 'organizers'],
+  listUrl: '/api/organizer/organizers',
+  inviteUrl: '/api/organizer/organizers/invite',
+  cancelUrl: (id) => `/api/organizer/organizers/invites/${id}`,
+  peopleKey: 'organizers',
+  emptyText: 'No organizers yet.',
+  doneText: (email) => `Invite sent to ${email}. They become an organizer the next time they sign in with that email.`,
+};
 
 function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
@@ -81,6 +132,7 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
   const [location, setLocation] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [trailerUrl, setTrailerUrl] = useState('');
+  const [secureQr, setSecureQr] = useState(false);
   const [totalSeats, setTotalSeats] = useState('60');
   const [seatsPerRow, setSeatsPerRow] = useState('');
   const [vipSeats, setVipSeats] = useState('');
@@ -144,6 +196,7 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
           location: optionalText(location),
           imageUrl: optionalText(imageUrl),
           trailerUrl: isCinema ? optionalText(trailerUrl) : undefined,
+          secureQr,
           pricing,
           shows: showsPayload,
           totalSeats: parseCount(totalSeats),
@@ -339,6 +392,22 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
         </div>
       )}
 
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3">
+        <input
+          type="checkbox"
+          checked={secureQr}
+          onChange={(e) => setSecureQr(e.target.checked)}
+          className="mt-0.5 h-4 w-4 accent-[rgb(var(--accent))]"
+        />
+        <span className="text-sm">
+          <span className="font-medium">Live QR codes (anti screenshot)</span>
+          <span className="mt-0.5 block text-xs text-ink-3">
+            Tickets show a QR that changes every few seconds, so a screenshot can’t be shared. Holders need internet at the gate and
+            must open My tickets on their phone (no printouts).
+          </span>
+        </span>
+      </label>
+
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onDone} className="btn btn-secondary btn-sm">
           Cancel
@@ -351,51 +420,52 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-function StaffSection() {
+function AccessSection({ config }: { config: AccessConfig }) {
   const queryClient = useQueryClient();
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery<{ staff: StaffMember[] }>({
-    queryKey: ['organizer', 'staff'],
-    queryFn: () => apiFetch('/api/organizer/staff'),
+  const { data, isLoading } = useQuery<{ staff?: AccessPerson[]; organizers?: AccessPerson[]; invites: PendingInvite[] }>({
+    queryKey: config.queryKey,
+    queryFn: () => apiFetch(config.listUrl),
   });
 
-  const create = useMutation({
-    mutationFn: () => {
-      if (password.length < 6) throw new Error('Passwords need at least 6 characters.');
-      return apiFetch('/api/organizer/staff', { method: 'POST', body: JSON.stringify({ email: email.trim(), password }) });
-    },
+  const invite = useMutation({
+    mutationFn: () => apiFetch(config.inviteUrl, { method: 'POST', body: JSON.stringify({ email: email.trim() }) }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['organizer', 'staff'] });
-      setOk(`${email.trim()} can now sign in and scan tickets.`);
+      queryClient.invalidateQueries({ queryKey: config.queryKey });
+      setOk(config.doneText(email.trim()));
       setEmail('');
-      setPassword('');
       setError(null);
     },
     onError: (e: any) => {
       setOk(null);
-      setError(e.message || 'Could not create the account.');
+      setError(e.message || 'Could not send the invite.');
     },
   });
 
-  const remove = useMutation({
-    mutationFn: (id: string) => apiFetch(`/api/organizer/staff/${id}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['organizer', 'staff'] }),
+  const cancel = useMutation({
+    mutationFn: (id: string) => apiFetch(config.cancelUrl(id), { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: config.queryKey }),
   });
 
-  const staff = data?.staff ?? [];
+  const remove = useMutation({
+    mutationFn: (id: string) => apiFetch(config.removeUrl!(id), { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: config.queryKey }),
+  });
+
+  const people = data?.[config.peopleKey] ?? [];
+  const invites = data?.invites ?? [];
+  const headingId = `${config.peopleKey}-heading`;
 
   return (
-    <section className="space-y-4" aria-labelledby="staff-heading">
+    <section className="space-y-4" aria-labelledby={headingId}>
       <div>
-        <h2 id="staff-heading" className="font-display text-2xl font-semibold">
-          Gate staff
+        <h2 id={headingId} className="font-display text-2xl font-semibold">
+          {config.heading}
         </h2>
-        <p className="text-sm text-ink-2">Staff accounts can scan tickets at <Link href="/staff/scanner" className="underline">the scanner</Link>, and nothing else.</p>
+        <p className="text-sm text-ink-2">{config.blurb}</p>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
@@ -404,53 +474,69 @@ function StaffSection() {
             e.preventDefault();
             setOk(null);
             setError(null);
-            create.mutate();
+            invite.mutate();
           }}
           className="card space-y-4 p-5"
         >
           {error && <p role="alert" className="notice notice-error">{error}</p>}
           {ok && <p className="notice notice-ok">{ok}</p>}
           <div>
-            <label className="field-label">Email</label>
+            <label className="field-label">Email to invite</label>
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="field" autoComplete="off" />
+            <p className="mt-1.5 text-xs text-ink-3">They can sign in with Google or with a password. The invite lasts 7 days.</p>
           </div>
-          <div>
-            <label className="field-label">Temporary password</label>
-            <div className="relative">
-              <input type={show ? 'text' : 'password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} className="field pr-11" autoComplete="new-password" />
-              <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-ink-3 hover:text-ink" aria-label={show ? 'Hide password' : 'Show password'}>
-                {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
-          <button type="submit" disabled={create.isPending} className="btn btn-primary btn-sm w-full">
-            {create.isPending ? 'Creating…' : 'Create staff account'}
+          <button type="submit" disabled={invite.isPending} className="btn btn-primary btn-sm w-full">
+            {invite.isPending ? 'Sending…' : 'Send invite'}
           </button>
         </form>
 
         <div className="card divide-y divide-line">
           {isLoading ? (
             <div className="skeleton m-4 h-16" />
-          ) : staff.length === 0 ? (
-            <p className="p-6 text-center text-sm text-ink-3">No staff accounts yet.</p>
+          ) : people.length === 0 && invites.length === 0 ? (
+            <p className="p-6 text-center text-sm text-ink-3">{config.emptyText}</p>
           ) : (
-            staff.map((m) => (
-              <div key={m.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{m.email}</p>
-                  <p className="text-xs text-ink-3">Added {new Date(m.createdAt).toLocaleDateString('en-IN')}</p>
+            <>
+              {people.map((m) => (
+                <div key={m.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{m.email}</p>
+                    <p className="text-xs text-ink-3">Added {new Date(m.createdAt).toLocaleDateString('en-IN')}</p>
+                  </div>
+                  {config.removeUrl && (
+                    <button
+                      type="button"
+                      disabled={remove.isPending}
+                      onClick={() => confirm(`Remove scanner access for ${m.email}?`) && remove.mutate(m.id)}
+                      className="btn btn-ghost btn-sm text-danger"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Remove
+                    </button>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  disabled={remove.isPending}
-                  onClick={() => confirm(`Delete scanner access for ${m.email}?`) && remove.mutate(m.id)}
-                  className="btn btn-ghost btn-sm text-danger"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </button>
-              </div>
-            ))
+              ))}
+              {invites.map((i) => (
+                <div key={i.id} className="flex items-center justify-between gap-3 px-5 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{i.email}</p>
+                    <p className="text-xs text-ink-3">
+                      <span className="tag mr-1.5">Invited</span>
+                      until {new Date(i.expiresAt).toLocaleDateString('en-IN')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={cancel.isPending}
+                    onClick={() => cancel.mutate(i.id)}
+                    className="btn btn-ghost btn-sm text-danger"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Cancel
+                  </button>
+                </div>
+              ))}
+            </>
           )}
         </div>
       </div>
@@ -462,7 +548,23 @@ export default function OrganizerDashboardPage() {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [eventToDelete, setEventToDelete] = useState<EventStat | null>(null);
+  const [eventToDuplicate, setEventToDuplicate] = useState<EventStat | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const queryClient = useQueryClient();
+
+  async function downloadAttendees(ev: EventStat) {
+    setDownloadError(null);
+    setDownloadingId(ev.id);
+    try {
+      const slug = ev.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event';
+      await downloadFile(`/api/organizer/events/${ev.id}/attendees.csv`, `attendees-${slug}.csv`);
+    } catch (err: any) {
+      setDownloadError(err.message || 'Could not download the attendee list.');
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   const { data: authData, isLoading: authLoading } = useQuery({
     queryKey: ['auth', 'me'],
@@ -612,6 +714,25 @@ export default function OrganizerDashboardPage() {
                     </Link>
                     <button
                       type="button"
+                      onClick={() => setEventToDuplicate(ev)}
+                      className="btn btn-secondary btn-xs"
+                      title="Copy this event to a new date"
+                    >
+                      <Copy className="h-3 w-3 text-ink-3" />
+                      Duplicate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadAttendees(ev)}
+                      disabled={downloadingId === ev.id}
+                      className="btn btn-secondary btn-xs"
+                      title="Download the attendee list as a CSV file"
+                    >
+                      <Download className="h-3 w-3 text-ink-3" />
+                      {downloadingId === ev.id ? 'Preparing…' : 'Attendees CSV'}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setEventToDelete(ev)}
                       className="btn btn-delete btn-xs"
                       title="Delete event"
@@ -626,6 +747,14 @@ export default function OrganizerDashboardPage() {
           </div>
         )}
       </section>
+
+      {downloadError && (
+        <p role="alert" className="notice notice-error">
+          {downloadError}
+        </p>
+      )}
+
+      <SalesAnalytics events={(data?.events ?? []).map((e) => ({ id: e.id, title: e.title }))} />
 
       <section className="space-y-4" aria-labelledby="orders-heading">
         <h2 id="orders-heading" className="font-display text-xl sm:text-2xl font-semibold">
@@ -683,7 +812,17 @@ export default function OrganizerDashboardPage() {
         )}
       </section>
 
-      <StaffSection />
+      <AccessSection config={STAFF_ACCESS} />
+
+      {authData?.user?.isOwner && <AccessSection config={ORGANIZER_ACCESS} />}
+
+      {eventToDuplicate && (
+        <DuplicateEventModal
+          eventId={eventToDuplicate.id}
+          eventTitle={eventToDuplicate.title}
+          onClose={() => setEventToDuplicate(null)}
+        />
+      )}
 
       <DeleteEventModal
         isOpen={!!eventToDelete}
