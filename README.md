@@ -30,7 +30,9 @@ This project solves these problems with database-level atomicity, deterministic 
                        |  - Multi-Showtime Cinema Selector     |
                        |  - Server-Authoritative Hold Timer    |
                        |  - Real-Time Socket.IO Client         |
+                       |  - Live Rotating QR & Ticket Transfer |
                        |  - Event-Wise Ticket Print Engine     |
+                       |  - Organizer Analytics & CSV Export   |
                        |  - Staff Camera Turnstile Scanner     |
                        +-------------------+-------------------+
                                            |
@@ -40,10 +42,11 @@ This project solves these problems with database-level atomicity, deterministic 
                        +---------------------------------------+
                        |           Express API Server          |
                        |  - Zod Input Validation               |
-                       |  - JWT HttpOnly Cookie Auth           |
+                       |  - JWT Cookie & Google ID Token Auth  |
                        |  - Socket.IO Per-Event Rooms          |
                        |  - Resend Email Service (IST Timezone)|
-                       |  - Cinema Show Scheduler (Sorted)     |
+                       |  - Live HMAC QR & Ticket Transfers    |
+                       |  - Cinema Show Scheduler & CSV Export |
                        +---------+-------------------+---------+
                                  |                   |
                Atomic $queryRaw  |                   | Delayed Jobs
@@ -53,8 +56,8 @@ This project solves these problems with database-level atomicity, deterministic 
             |        PostgreSQL         |   |   Redis (BullMQ)  |
             |  - EventSeat (Unique idx) |   |  - 5-Min Expiry   |
             |  - Multi-Showtime Show    |   |  - 60s Sweeper    |
-            |  - Atomic UPDATE ...      |   |  - Micro-Caching  |
-            |  - Ticket QR Tokens       |   +-------------------+
+            |  - Transfers & Invites    |   |  - Micro-Caching  |
+            |  - Atomic UPDATE ...      |   +-------------------+
             +---------------------------+
 ```
 
@@ -170,21 +173,24 @@ seat-lock/
 ├── apps/
 │   ├── api/                      # Express backend
 │   │   ├── prisma/               # schema.prisma, migrations/, seed.ts
-│   │   ├── scripts/              # check-seat-layout.ts, clean-db.ts
+│   │   ├── scripts/              # check-seat-layout.ts, clean-db.ts, reset-neon-db.ts
 │   │   └── src/
 │   │       ├── jobs/             # BullMQ expiry queue/worker, periodic cleanup
 │   │       ├── middleware/       # auth + roles, rate limit, Zod validation
 │   │       ├── routes/           # auth, events, orders, tickets, organizer
-│   │       ├── services/         # holds, orders, event/show management, seat layout, email
+│   │       ├── services/         # holds, orders, ticketTransfer, qr, csv, events, seatLayout, email, organizerInit, venueTemplates
 │   │       └── app.ts, index.ts, socket.ts, redis.ts, config.ts ...
 │   └── web/                      # Next.js frontend
 │       └── src/
-│           ├── app/              # events/[id], checkout, my-tickets, organizer, staff/scanner, login
-│           ├── components/       # seat map, cart panel, show selector/manager, navbar ...
+│           ├── app/              # events/[id], checkout, my-tickets, organizer, organizer/events/[id]/edit, staff/scanner, login
+│           ├── components/       # seat-map, google-button, live-qr, transfer-ticket-modal, sales-analytics, duplicate-event-modal, ShowManager ...
 │           ├── hooks/            # countdown, live socket updates
 │           ├── lib/, store/      # helpers, Zustand cart store
 ├── packages/shared/              # Zod schemas and types shared by api and web
 ├── docker-compose.yml
+├── render.yaml
+├── vercel.json
+├── VERCEL_DEPLOYMENT.md
 └── .github/workflows/ci.yml
 ```
 
@@ -209,9 +215,10 @@ cp .env.example .env
 
 Edit `.env` and set:
 ```env
-DATABASE_URL=postgresql://postgres:postgres@localhost:5433/seat_lock?schema=public   # or Neon connection string
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/seat_lock?schema=public   # use port 5433 for Docker, or your Neon connection string
 REDIS_URL=redis://localhost:6379                                                     # or Upstash rediss:// string
 ```
+*(If you customize the API URL or enable Google sign-in, also copy `apps/web/.env.example` to `apps/web/.env`.)*
 
 Create the database, create the tables, load the demo data and start everything:
 ```bash
@@ -281,6 +288,7 @@ New customers register with Google or with an emailed 6-digit code. In developme
 | `pnpm db:push` | Sync the schema without a migration (quick local experiments only) |
 | `pnpm db:seed` | Load demo data. **Deletes all existing users, events and orders.** Refuses to run in production |
 | `pnpm db:clean` | Delete all users, orders and tickets and release every seat |
+| `pnpm db:reset` | Drop and recreate the `public` schema (wipes the database completely; run `pnpm db:deploy` afterwards) |
 | `pnpm db:studio` | Open Prisma Studio |
 | `pnpm docker:infra` / `docker:full` / `docker:seed` / `docker:down` | The Docker commands from above |
 
@@ -384,11 +392,14 @@ The login page shows a "Continue with Google" button when `NEXT_PUBLIC_GOOGLE_CL
 
 ---
 
-## Event Editing & Dynamic Capacity
+## Event Editing, Analytics & Organizer Tools
 
-- **Ownership:** every event belongs to the organizer who created it; edits, deletes and stats check this.
+- **Ownership:** every event belongs to the organizer who created it; edits, deletes, duplication, CSV exports and stats check this.
 - **Capacity-driven seats:** the organizer picks total seats (1-2000), optional seats per row and the VIP / Premium split; the seat map is generated from that.
 - **Safe changes:** growing capacity appends seats at the back; shrinking only removes seats that are not sold or currently held. Changing the date, venue or location of an event with sold tickets requires confirmation and emails the ticket holders (times in IST).
+- **Posters & trailers:** events support optional poster images (`imageUrl`) and cinema trailer links (`trailerUrl`).
+- **Event duplication:** duplicate any owned event (seat map, pricing and showtimes) to a new date from the organizer dashboard.
+- **Sales analytics & CSV export:** view daily sales and revenue by tier (`7`, `30`, `90`, `365` days, optionally filtered by event), and export per-event attendee lists as CSV.
 
 ---
 
