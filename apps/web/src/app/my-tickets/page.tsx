@@ -49,10 +49,12 @@ interface TransferTarget {
   seatLabel: string;
 }
 
-// the event (or the booked showtime) has finished
-const isOver = (o: OrderItem) => new Date(o.show?.startsAt ?? o.event.startsAt).getTime() + SIX_HOURS < Date.now();
-
 const SIX_HOURS = 6 * 60 * 60 * 1000;
+
+const orderStartMs = (o: OrderItem) => new Date(o.show?.startsAt ?? o.event.startsAt).getTime();
+
+// the event (or the booked showtime) has finished
+const isOver = (o: OrderItem, now = Date.now()) => orderStartMs(o) + SIX_HOURS < now;
 
 function ConfirmedNotice() {
   const params = useSearchParams();
@@ -353,12 +355,11 @@ export default function MyTicketsPage() {
   const { upcoming, past } = useMemo(() => {
     const now = Date.now();
     const orders = data?.orders ?? [];
-    const isPast = (o: OrderItem) => new Date(o.event.startsAt).getTime() + SIX_HOURS < now;
     return {
       upcoming: orders
-        .filter((o) => !isPast(o))
-        .sort((a, b) => new Date(a.event.startsAt).getTime() - new Date(b.event.startsAt).getTime()),
-      past: orders.filter(isPast),
+        .filter((o) => !isOver(o, now))
+        .sort((a, b) => orderStartMs(a) - orderStartMs(b)),
+      past: orders.filter((o) => isOver(o, now)),
     };
   }, [data]);
 
