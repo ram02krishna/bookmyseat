@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, MapPin, RefreshCw } from 'lucide-react';
+import { ArrowRight, Calendar, MapPin, RefreshCw, Search, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { formatINR } from '@/lib/format';
 import { ActiveHoldBanner, ActiveHoldInfo } from '@/components/ActiveHoldBanner';
@@ -28,6 +28,53 @@ const dayFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric' });
 const monthFmt = new Intl.DateTimeFormat('en-IN', { month: 'short' });
 const weekdayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short' });
 const timeFmt = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+type DateFilterKey = 'ALL' | 'TODAY' | 'TOMORROW' | 'WEEKEND' | 'MONTH';
+
+function extractCity(location?: string | null): string | null {
+  if (!location) return null;
+  const parts = location
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+  const clean = parts[parts.length - 1]!.replace(/\s+\d{5,6}$/, '').trim();
+  return clean || null;
+}
+
+function startOfLocalDay(d: Date): number {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+function matchesDateFilter(event: EventItem, dateFilter: DateFilterKey, now: Date): boolean {
+  if (dateFilter === 'ALL') return true;
+  const dates = (event.shows && event.shows.length > 0 ? event.shows.map((s) => s.startsAt) : [event.startsAt])
+    .map((d) => new Date(d))
+    .filter((d) => !Number.isNaN(d.getTime()));
+
+  const today = startOfLocalDay(now);
+  const oneDay = 24 * 60 * 60 * 1000;
+
+  if (dateFilter === 'TODAY') {
+    return dates.some((d) => startOfLocalDay(d) === today);
+  }
+  if (dateFilter === 'TOMORROW') {
+    return dates.some((d) => startOfLocalDay(d) === today + oneDay);
+  }
+  if (dateFilter === 'WEEKEND') {
+    const dow = now.getDay(); // 0 = Sun, 6 = Sat
+    const satStart = dow === 0 ? today - oneDay : today + (6 - dow) * oneDay;
+    const sunStart = satStart + oneDay;
+    const windowStart = Math.max(today, satStart);
+    return dates.some((d) => {
+      const day = startOfLocalDay(d);
+      return day >= windowStart && day <= sunStart;
+    });
+  }
+  // MONTH = next 30 days
+  const cutoff = now.getTime() + 30 * oneDay;
+  return dates.some((d) => d.getTime() >= now.getTime() && d.getTime() <= cutoff);
+}
 
 function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: string) => void }) {
   const date = new Date(event.startsAt);
@@ -150,6 +197,9 @@ function EventRow({ event, onPrefetch }: { event: EventItem; onPrefetch: (id: st
 export default function HomePage() {
   const queryClient = useQueryClient();
   const [venueFilter, setVenueFilter] = useState<'ALL' | VenueTypeKey>('ALL');
+  const [search, setSearch] = useState('');
+  const [cityFilter, setCityFilter] = useState('ALL');
+  const [dateFilter, setDateFilter] = useState<DateFilterKey>('ALL');
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery<{ events: EventItem[] }>({
     queryKey: ['events'],
@@ -162,7 +212,7 @@ export default function HomePage() {
     refetchInterval: 15000,
   });
 
-  const events = data?.events ?? [];
+  const events = useMemo(() => data?.events ?? [], [data?.events]);
 
   // only show venue filters that actually have events
   const filters = useMemo(() => {
@@ -174,10 +224,42 @@ export default function HomePage() {
     return Array.from(counts.entries());
   }, [events]);
 
-  const visible =
-    venueFilter === 'ALL'
-      ? events
-      : events.filter((e) => normalizeVenueType(e.venue?.layout?.type) === venueFilter);
+  const cities = useMemo(() => {
+    const set = new Set<string>();
+    for (const e of events) {
+      const city = extractCity(e.location);
+      if (city) set.add(city);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [events]);
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const now = new Date();
+    return events.filter((e) => {
+      const venueKey = normalizeVenueType(e.venue?.layout?.type);
+      if (venueFilter !== 'ALL' && venueKey !== venueFilter) return false;
+      if (cityFilter !== 'ALL' && extractCity(e.location) !== cityFilter) return false;
+      if (!matchesDateFilter(e, dateFilter, now)) return false;
+      if (q) {
+        const haystack = [e.title, e.description, e.venue?.name, e.location, VENUE_LABELS[venueKey]]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [events, venueFilter, cityFilter, dateFilter, search]);
+
+  const hasActiveFilters = venueFilter !== 'ALL' || cityFilter !== 'ALL' || dateFilter !== 'ALL' || search.trim() !== '';
+
+  function resetFilters() {
+    setVenueFilter('ALL');
+    setCityFilter('ALL');
+    setDateFilter('ALL');
+    setSearch('');
+  }
 
   function prefetch(eventId: string) {
     queryClient.prefetchQuery({
@@ -227,6 +309,93 @@ export default function HomePage() {
         )}
       </header>
 
+      {!isLoading && !isError && events.length > 0 && (
+        <section aria-label="Search and filters" className="space-y-2.5">
+          <div className="grid gap-2.5 sm:grid-cols-12">
+            <div className="relative sm:col-span-6">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search movies, concerts, venues, cities..."
+                aria-label="Search events"
+                className="field pl-9 pr-8"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-3 hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="relative sm:col-span-3">
+              <MapPin
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
+                aria-hidden="true"
+              />
+              <select
+                value={cityFilter}
+                onChange={(e) => setCityFilter(e.target.value)}
+                aria-label="Filter by city"
+                className="field pl-9"
+              >
+                <option value="ALL">All cities</option>
+                {cities.map((city) => (
+                  <option key={city} value={city}>
+                    {city}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="relative sm:col-span-3">
+              <Calendar
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
+                aria-hidden="true"
+              />
+              <select
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value as DateFilterKey)}
+                aria-label="Filter by date"
+                className="field pl-9"
+              >
+                <option value="ALL">Any date</option>
+                <option value="TODAY">Today</option>
+                <option value="TOMORROW">Tomorrow</option>
+                <option value="WEEKEND">This weekend</option>
+                <option value="MONTH">Next 30 days</option>
+              </select>
+            </div>
+          </div>
+
+          {hasActiveFilters && (
+            <div className="flex items-center justify-between text-xs text-ink-3">
+              <span>
+                Showing <strong className="font-semibold text-ink">{visible.length}</strong> of {events.length}{' '}
+                {events.length === 1 ? 'event' : 'events'}
+              </span>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
+              >
+                <X className="h-3.5 w-3.5" />
+                Reset filters
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       {isLoading ? (
         <div className="space-y-3" aria-busy="true" aria-label="Loading events">
           {[0, 1, 2].map((n) => (
@@ -247,13 +416,15 @@ export default function HomePage() {
       ) : visible.length === 0 ? (
         <div className="card space-y-2 p-10 text-center">
           <p className="font-display text-xl font-semibold">
-            {events.length === 0 ? 'Nothing scheduled yet' : 'No events match that filter'}
+            {events.length === 0 ? 'Nothing scheduled yet' : 'No events match your filters'}
           </p>
           <p className="text-sm text-ink-2">
-            {events.length === 0 ? 'New events show up here as soon as they are published.' : 'Try another venue type.'}
+            {events.length === 0
+              ? 'New events show up here as soon as they are published.'
+              : 'Try clearing your search or choosing another city, date, or venue type.'}
           </p>
-          {events.length > 0 && (
-            <button type="button" onClick={() => setVenueFilter('ALL')} className="btn btn-secondary btn-sm mt-2">
+          {events.length > 0 && hasActiveFilters && (
+            <button type="button" onClick={resetFilters} className="btn btn-secondary btn-sm mt-2">
               Show all events
             </button>
           )}
