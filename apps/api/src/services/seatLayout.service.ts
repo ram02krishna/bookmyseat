@@ -76,6 +76,11 @@ export function seatX(cfg: SeatGridConfig, number: number): number {
   return Math.round(x0 + (number - 1) * cfg.seatSpacing + gap);
 }
 
+// shift partial rows so seats split evenly across the center aisle instead of hugging the left edge
+function centeredRowSlotOffset(seatsPerRow: number, inRow: number): number {
+  return inRow < seatsPerRow ? Math.floor((seatsPerRow - inRow) / 2) : 0;
+}
+
 export function seatY(cfg: SeatGridConfig, baseY: number, x: number): number {
   if (!cfg.curve) return Math.round(baseY);
   const half = Math.max(1, rowWidth(cfg) / 2);
@@ -84,8 +89,11 @@ export function seatY(cfg: SeatGridConfig, baseY: number, x: number): number {
 }
 
 export function autoSeatsPerRow(total: number): number {
-  const guess = Math.round(Math.sqrt(total * 2));
-  return Math.max(1, Math.min(total, Math.max(4, Math.min(30, guess))));
+  if (total <= 12) return Math.max(1, total);
+  if (total <= 80) return 12;
+  if (total <= 300) return 18;
+  if (total <= 700) return 24;
+  return 28;
 }
 
 export function resolveTierCounts(total: number, vip?: number, premium?: number) {
@@ -166,8 +174,9 @@ export function buildSeatPlan(input: SeatPlanInput): SeatPlan {
     while (remaining > 0) {
       const inRow = Math.min(seatsPerRow, remaining);
       const label = rowLabel(rowIdx++);
+      const offset = centeredRowSlotOffset(seatsPerRow, inRow);
       for (let num = 1; num <= inRow; num++) {
-        const x = seatX(cfg, num);
+        const x = seatX(cfg, num + offset);
         seats.push({ section: tier, row: label, number: num, x, y: seatY(cfg, baseY, x), tier });
       }
       baseY += cfg.rowSpacing;
@@ -248,14 +257,24 @@ export function planExtension(existing: ExistingSeat[], layout: any, add: number
 
   const out: PlannedSeat[] = [];
 
-  // fill gaps in the back row first if grid slots are known
+  // fill gaps in the back row first if grid slots are known (expanding outward from the centered block)
   const rearRow = rows.get(rear.row) ?? [];
   if (layout?.generated && rearRow.length < cfg.seatsPerRow) {
-    const used = new Set(rearRow.map((s) => s.number));
+    const usedNums = new Set(rearRow.map((s) => s.number));
+    const usedX = new Set(rearRow.map((s) => s.x));
     const baseY = Math.min(...rearRow.map((s) => s.y));
-    for (let num = 1; num <= cfg.seatsPerRow && out.length < add; num++) {
-      if (used.has(num)) continue;
-      const x = seatX(cfg, num);
+    const centerSlot = (cfg.seatsPerRow + 1) / 2;
+    const freeNums: number[] = [];
+    const freeSlots: number[] = [];
+    for (let slot = 1; slot <= cfg.seatsPerRow; slot++) {
+      if (!usedNums.has(slot)) freeNums.push(slot);
+      if (!usedX.has(seatX(cfg, slot))) freeSlots.push(slot);
+    }
+    freeSlots.sort((a, b) => Math.abs(a - centerSlot) - Math.abs(b - centerSlot) || b - a);
+    const fillCount = Math.min(add, freeNums.length, freeSlots.length);
+    for (let i = 0; i < fillCount; i++) {
+      const num = freeNums[i]!;
+      const x = seatX(cfg, freeSlots[i]!);
       out.push({ section, row: rear.row, number: num, x, y: seatY(cfg, baseY, x), tier });
     }
   }
@@ -276,8 +295,9 @@ export function planExtension(existing: ExistingSeat[], layout: any, add: number
   while (out.length < add) {
     const inRow = Math.min(cfg.seatsPerRow, add - out.length);
     const label = rowLabel(nextIdx++);
+    const offset = centeredRowSlotOffset(cfg.seatsPerRow, inRow);
     for (let num = 1; num <= inRow; num++) {
-      const x = seatX(cfg, num);
+      const x = seatX(cfg, num + offset);
       out.push({ section, row: label, number: num, x, y: seatY(cfg, baseY, x), tier });
     }
     baseY += cfg.rowSpacing;

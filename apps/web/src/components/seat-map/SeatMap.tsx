@@ -382,7 +382,17 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
       }
     }
 
-    return { stage, x0, x1, y0, y1, tiers: orderedTiers, rows: Array.from(rows.entries()) };
+    return {
+      stage,
+      x0,
+      x1,
+      y0,
+      y1,
+      labelLeftX: minX - 34,
+      labelRightX: maxX + 34,
+      tiers: orderedTiers,
+      rows: Array.from(rows.entries()),
+    };
   }, [seats, venueLayout]);
 
   const hasSeats = seats.length > 0;
@@ -606,10 +616,10 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
 
           {geometry.rows.map(([row, { left, right }]) => (
             <g key={`row-${row}`} pointerEvents="none">
-              <text x={left.x - 34} y={left.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={rgb('--ink-3')}>
+              <text x={geometry.labelLeftX} y={left.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={rgb('--ink-3')}>
                 {row}
               </text>
-              <text x={right.x + 34} y={right.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={rgb('--ink-3')}>
+              <text x={geometry.labelRightX} y={right.y + 4} textAnchor="middle" fontSize={11} fontWeight={600} fill={rgb('--ink-3')}>
                 {row}
               </text>
             </g>

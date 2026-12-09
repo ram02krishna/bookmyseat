@@ -3,8 +3,11 @@ export const MAX_SEATS_PER_EVENT = 2000;
 export const MAX_SEATS_PER_ROW = 50;
 
 export function autoSeatsPerRow(total: number): number {
-  const guess = Math.round(Math.sqrt(total * 2));
-  return Math.max(1, Math.min(total, Math.max(4, Math.min(30, guess))));
+  if (total <= 12) return Math.max(1, total);
+  if (total <= 80) return 12;
+  if (total <= 300) return 18;
+  if (total <= 700) return 24;
+  return 28;
 }
 
 export function parseCount(value: string): number | undefined {

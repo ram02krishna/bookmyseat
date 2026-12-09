@@ -23,12 +23,18 @@ for (const type of types) {
   }
 }
 
-// 2. Check that the requested row size and tier split are respected.
+// 2. Check that the requested row size, tier split, and centered partial-row symmetry are respected.
 const custom = buildSeatPlan({ venueType: 'ARENA', totalSeats: 100, seatsPerRow: 20, vipSeats: 20, premiumSeats: 30 });
 assert.equal(custom.seats.filter((s) => s.tier === 'VIP').length, 20);
 assert.equal(custom.seats.filter((s) => s.tier === 'PREMIUM').length, 30);
 assert.equal(custom.seats.filter((s) => s.tier === 'STANDARD').length, 50);
 assert.ok(Math.max(...custom.seats.map((s) => s.number)) <= 20);
+
+const cinema = buildSeatPlan({ venueType: 'THEATER_DOLBY', totalSeats: 180 });
+assert.equal(cinema.seatsPerRow, 18); // 9 seats on both sides of the aisle
+const vipRow = cinema.seats.filter((s) => s.row === 'A');
+const avgVipX = vipRow.reduce((sum, s) => sum + s.x, 0) / vipRow.length;
+assert.ok(Math.abs(avgVipX - cinema.layout.config.cx) <= 48, 'partial VIP row is centered across the aisle');
 
 // 3. Check that invalid input is rejected.
 assert.throws(() => buildSeatPlan({ venueType: 'OTHERS', totalSeats: 0 }));
