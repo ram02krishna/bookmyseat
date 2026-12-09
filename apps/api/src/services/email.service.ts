@@ -22,7 +22,7 @@ export interface SendTicketsEmailParams {
 }
 
 // Resend sandbox sender; override with RESEND_FROM_EMAIL once a domain is verified
-const DEFAULT_FROM_EMAIL = 'SeatLock <onboarding@resend.dev>';
+const DEFAULT_FROM_EMAIL = 'BookMySeat <onboarding@resend.dev>';
 
 // falls back to the first origin in CLIENT_URL when CLIENT_TICKETS_URL isn't set
 function ticketsUrl(): string {
@@ -145,7 +145,7 @@ function formatEventDateTimeIST(dateInput: Date): string {
   });
 }
 
-function renderSeatLockLogo(): string {
+function renderBookMySeatLogo(): string {
   return `
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; display: inline-table; vertical-align: middle;">
       <tr>
@@ -164,7 +164,7 @@ function renderSeatLockLogo(): string {
           </table>
         </td>
         <td style="padding-left: 8px; vertical-align: middle; font-family: ${FONT_DISPLAY}; font-size: 19px; font-weight: 800; line-height: 1; letter-spacing: -0.025em; color: ${EMAIL_THEME.ink}; white-space: nowrap;">
-          SeatLock
+          BookMySeat
         </td>
       </tr>
     </table>
@@ -205,7 +205,7 @@ function renderEmailShell(options: {
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
                       <tr>
                         <td valign="middle" align="left">
-                          ${renderSeatLockLogo()}
+                          ${renderBookMySeatLogo()}
                         </td>
                         <td valign="middle" align="right" style="padding-left: 8px;">
                           <span style="display: inline-block; background-color: ${badgeStyle.bg}; border: 1px solid ${badgeStyle.border}; color: ${badgeStyle.text}; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 4px 10px; border-radius: 9999px; white-space: nowrap;">
@@ -437,7 +437,7 @@ export async function sendTicketConfirmationEmail(params: SendTicketsEmailParams
     heading: "You're booked",
     subheading: `Order #${escapeHtml(orderId.slice(0, 8).toUpperCase())} &middot; Official gate pass`,
     bodyHtml,
-    footerHtml: `Need to view or print your passes later? Open <a href="${escapeHtml(viewTicketsUrl)}" style="color: ${EMAIL_THEME.accent}; text-decoration: none; font-weight: 600;">My tickets</a> in SeatLock.<br />&copy; SeatLock &middot; Real-time Event Seating &amp; Ticketing`,
+    footerHtml: `Need to view or print your passes later? Open <a href="${escapeHtml(viewTicketsUrl)}" style="color: ${EMAIL_THEME.accent}; text-decoration: none; font-weight: 600;">My tickets</a> in BookMySeat.<br />&copy; BookMySeat &middot; Real-time Event Seating &amp; Ticketing`,
   });
 
   try {
@@ -485,8 +485,8 @@ export async function sendOtpEmail(params: SendOtpEmailParams): Promise<SendEmai
   const isReset = purpose === 'reset';
   const title = isReset ? 'Reset your password' : 'Verify your email';
   const subtitle = isReset
-    ? 'Enter this 6-digit code in SeatLock to choose a new password.'
-    : 'Enter this 6-digit code in SeatLock to finish creating your account.';
+    ? 'Enter this 6-digit code in BookMySeat to choose a new password.'
+    : 'Enter this 6-digit code in BookMySeat to finish creating your account.';
   const subject = isReset
     ? `Password Reset Code: ${otp}`
     : `Your Verification Code: ${otp}`;
@@ -514,7 +514,7 @@ export async function sendOtpEmail(params: SendOtpEmailParams): Promise<SendEmai
     heading: title,
     subheading: escapeHtml(subtitle),
     bodyHtml,
-    footerHtml: `If you didn’t request this code, you can safely ignore this email.<br />Never share this code with anyone.<br />&copy; SeatLock &middot; All rights reserved`,
+    footerHtml: `If you didn’t request this code, you can safely ignore this email.<br />Never share this code with anyone.<br />&copy; BookMySeat &middot; All rights reserved`,
   });
 
   // never log OTPs in prod; local dev matches devOtp returned to the UI
@@ -615,7 +615,7 @@ export async function sendEventUpdatedEmail(params: SendEventUpdatedEmailParams)
     heading: 'Event details updated',
     subheading: `The organizer updated <strong>${escapeHtml(eventTitle)}</strong>. Your seats and QR passes remain valid.`,
     bodyHtml,
-    footerHtml: `Questions about your seats? Review your passes in <a href="${escapeHtml(viewTicketsUrl)}" style="color: ${EMAIL_THEME.accent}; text-decoration: none; font-weight: 600;">My tickets</a>.<br />&copy; SeatLock &middot; Real-time Event Seating &amp; Ticketing`,
+    footerHtml: `Questions about your seats? Review your passes in <a href="${escapeHtml(viewTicketsUrl)}" style="color: ${EMAIL_THEME.accent}; text-decoration: none; font-weight: 600;">My tickets</a>.<br />&copy; BookMySeat &middot; Real-time Event Seating &amp; Ticketing`,
   });
 
   try {
@@ -657,7 +657,7 @@ export async function sendInviteEmail(params: SendInviteEmailParams) {
 
   const bodyHtml = `
     <p style="margin: 18px 0 0 0; font-size: 14px; line-height: 1.6; color: ${EMAIL_THEME.ink2};">
-      <strong style="color: ${EMAIL_THEME.ink};">${escapeHtml(invitedByEmail)}</strong> invited you to ${roleText} on SeatLock.
+      <strong style="color: ${EMAIL_THEME.ink};">${escapeHtml(invitedByEmail)}</strong> invited you to ${roleText} on BookMySeat.
       Sign in with this email address (${escapeHtml(toEmail)}) using Google or your password
       and the access is added to your account. No account yet? Sign up with the same email.
     </p>
@@ -668,7 +668,7 @@ export async function sendInviteEmail(params: SendInviteEmailParams) {
         class="cta-btn"
         style="display: inline-block; background-color: ${EMAIL_THEME.accent}; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 11px 24px; border-radius: 8px;"
       >
-        Sign in to SeatLock &rarr;
+        Sign in to BookMySeat &rarr;
       </a>
     </div>
 
@@ -685,7 +685,7 @@ export async function sendInviteEmail(params: SendInviteEmailParams) {
     badgeStyle: { bg: EMAIL_THEME.accentSoft, border: EMAIL_THEME.accentBorder, text: EMAIL_THEME.accent },
     heading,
     bodyHtml,
-    footerHtml: `If you were not expecting this, you can safely ignore this email.<br />&copy; SeatLock &middot; All rights reserved`,
+    footerHtml: `If you were not expecting this, you can safely ignore this email.<br />&copy; BookMySeat &middot; All rights reserved`,
   });
 
   try {
@@ -698,7 +698,7 @@ export async function sendInviteEmail(params: SendInviteEmailParams) {
     const result = await resend.emails.send({
       from: otpSender(),
       to: recipient,
-      subject: heading + ' - SeatLock',
+      subject: heading + ' - BookMySeat',
       html,
     });
     if (result.error) {
@@ -737,7 +737,7 @@ export async function sendTicketTransferEmail(params: SendTicketTransferEmailPar
     <p style="margin: 16px 0 0 0; font-size: 13px; line-height: 1.6; color: ${EMAIL_THEME.ink2};">
       ${hasAccount
         ? 'The ticket is already in your account. Open <strong>My tickets</strong> to see its QR code.'
-        : `You don’t have a SeatLock account yet. Sign up with this email address (${escapeHtml(toEmail)}) and the ticket will appear in <strong>My tickets</strong>.`}
+        : `You don’t have a BookMySeat account yet. Sign up with this email address (${escapeHtml(toEmail)}) and the ticket will appear in <strong>My tickets</strong>.`}
     </p>
 
     <div style="margin-top: 22px; text-align: center;">
@@ -759,7 +759,7 @@ export async function sendTicketTransferEmail(params: SendTicketTransferEmailPar
     heading: 'Someone sent you a ticket',
     subheading: `<strong>${escapeHtml(fromEmail)}</strong> transferred a ticket for <strong>${escapeHtml(eventTitle)}</strong> to you.`,
     bodyHtml,
-    footerHtml: `Not expecting this? You can ignore this email.<br />&copy; SeatLock &middot; Real-time Event Seating &amp; Ticketing`,
+    footerHtml: `Not expecting this? You can ignore this email.<br />&copy; BookMySeat &middot; Real-time Event Seating &amp; Ticketing`,
   });
 
   try {

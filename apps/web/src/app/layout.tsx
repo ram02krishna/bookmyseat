@@ -6,7 +6,7 @@ import { Footer } from '@/components/footer';
 import { BackendBanner } from '@/components/backend-banner';
 
 export const metadata: Metadata = {
-  title: { default: 'SeatLock', template: '%s · SeatLock' },
+  title: { default: 'BookMySeat', template: '%s · BookMySeat' },
   description: 'Pick your exact seats on a live seat map. Seats are held for you while you check out.',
 };
 

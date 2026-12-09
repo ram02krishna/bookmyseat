@@ -230,7 +230,7 @@ function OrderBlock({
       <header className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 border-b border-line p-4 sm:p-5 print:border-gray-200 print:p-4">
         <div className="space-y-1 sm:space-y-1.5 min-w-0">
           <div className="hidden print:flex items-center gap-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-            <span>SeatLock Official Gate Pass</span>
+            <span>BookMySeat Official Gate Pass</span>
             <span>•</span>
             <span className="text-green-700 font-bold">Confirmed Booking</span>
           </div>
@@ -297,7 +297,7 @@ function OrderBlock({
       <footer className="hidden print:flex items-center justify-between border-t border-gray-200 p-3 text-[11px] text-gray-500 bg-gray-50">
         <span>Total Tickets: {order.tickets.length}</span>
         <span>Please carry a valid photo ID • Single entry scan at gate</span>
-        <span>seatlock.com</span>
+        <span>bookmyseat.com</span>
       </footer>
     </article>
   );

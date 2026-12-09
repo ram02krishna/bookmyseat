@@ -1,6 +1,6 @@
-# Concurrency-Safe Event Ticketing with an Interactive Seat Map
+# BookMySeat — Concurrency-Safe Event Ticketing with an Interactive Seat Map
 
-A full-stack, concurrency-safe event ticketing platform built to handle flash-sale traffic spikes, interactive SVG venue seating, multi-showtime cinema scheduling, and venue gate turnstile check-in with zero double bookings.
+A full-stack, concurrency-safe event ticketing platform (**BookMySeat**) built to handle flash-sale traffic spikes, interactive SVG venue seating, multi-showtime cinema scheduling, and venue gate turnstile check-in with zero double bookings.
 
 Designed and built as a high-performance system showcasing atomic raw-SQL seat holds, real-time WebSocket synchronization, delayed worker queues and cinema multi-showtime management.
 

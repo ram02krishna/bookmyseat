@@ -13,8 +13,8 @@ export function safeRedirect(target: string | null | undefined, fallback = '/'):
   }
 
   try {
-    const parsed = new URL(value, 'https://seatlock.invalid');
-    if (parsed.origin !== 'https://seatlock.invalid') return fallback;
+    const parsed = new URL(value, 'https://bookmyseat.invalid');
+    if (parsed.origin !== 'https://bookmyseat.invalid') return fallback;
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return fallback;
