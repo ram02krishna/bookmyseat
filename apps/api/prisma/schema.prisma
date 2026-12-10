@@ -39,6 +39,11 @@ enum TransferStatus {
   CANCELLED
 }
 
+enum DiscountType {
+  PERCENT
+  FLAT
+}
+
 model User {
   id           String      @id @default(uuid())
   email        String      @unique
@@ -58,6 +63,7 @@ model User {
   orders       Order[]
   organizedEvents Event[]  @relation("OrganizerEvents")
   invitesSent  Invite[]
+  promoCodes   PromoCode[] @relation("OrganizerPromoCodes")
   // tickets this person holds right now (can be different from the ones they bought)
   tickets      Ticket[]    @relation("TicketOwner")
   transfersSent     TicketTransfer[] @relation("TransfersSent")
@@ -119,6 +125,7 @@ model Event {
   eventSeats  EventSeat[]
   orders      Order[]
   shows       Show[]
+  promoCodes  PromoCode[]
 
   @@index([venueId])
   @@index([organizerId])
@@ -197,6 +204,9 @@ model Order {
   show           Show?       @relation(fields: [showId], references: [id], onDelete: SetNull)
   status         OrderStatus @default(PENDING)
   totalCents     Int
+  discountCents  Int         @default(0)
+  promoCodeId    String?
+  promoCode      PromoCode?  @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   idempotencyKey String?     @unique
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
@@ -205,6 +215,7 @@ model Order {
 
   @@index([userId, eventId])
   @@index([showId])
+  @@index([promoCodeId])
 }
 
 model Ticket {
@@ -245,4 +256,29 @@ model TicketTransfer {
   @@index([ticketId])
   @@index([fromUserId])
   @@index([toEmail, status])
+}
+
+model PromoCode {
+  id               String       @id @default(uuid())
+  organizerId      String
+  organizer        User         @relation("OrganizerPromoCodes", fields: [organizerId], references: [id], onDelete: Cascade)
+  eventId          String?
+  event            Event?       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  code             String
+  discountType     DiscountType
+  discountValue    Int
+  maxDiscountCents Int?
+  minOrderCents    Int          @default(0)
+  maxUses          Int?
+  usedCount        Int          @default(0)
+  expiresAt        DateTime?
+  isActive         Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  orders           Order[]
+
+  @@unique([organizerId, code])
+  @@index([organizerId, createdAt])
+  @@index([eventId])
 }

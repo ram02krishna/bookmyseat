@@ -3,13 +3,36 @@ import qrcode from 'qrcode';
 import { prisma } from '../db';
 import { requireAuth } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
-import { ConfirmOrderSchema } from '@repo/shared';
+import { ConfirmOrderSchema, ValidatePromoSchema } from '@repo/shared';
 import { createAndConfirmBooking } from '../services/order.service';
+import { resolvePromoForEvent } from '../services/promo.service';
 import { redisConnection } from '../redis';
 import { TransferStatus } from '@prisma/client';
 import { MAX_TRANSFERS_PER_TICKET } from '../services/ticketTransfer.service';
 
 export const ordersRouter = Router();
+
+// Preview promo discount at checkout before confirming
+ordersRouter.post(
+  '/validate-promo',
+  validateBody(ValidatePromoSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { eventId, subtotalCents, code } = req.body;
+      const { promo, discountCents, totalCents } = await resolvePromoForEvent(eventId, code, subtotalCents);
+      res.status(200).json({
+        valid: true,
+        code: promo.code,
+        discountType: promo.discountType,
+        discountValue: promo.discountValue,
+        discountCents,
+        totalCents,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 // Confirm booking & generate tickets
 ordersRouter.post(
@@ -18,7 +41,7 @@ ordersRouter.post(
   validateBody(ConfirmOrderSchema),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { eventId, seatIds, showId, idempotencyKey } = req.body;
+      const { eventId, seatIds, showId, idempotencyKey, promoCode } = req.body;
       const userId = req.user!.userId;
 
       const result = await createAndConfirmBooking({
@@ -27,6 +50,7 @@ ordersRouter.post(
         userId,
         showId,
         idempotencyKey,
+        promoCode,
       });
 
       redisConnection.del('cache:events:published').catch(() => null);
@@ -73,6 +97,7 @@ ordersRouter.get('/my-tickets', requireAuth, async (req: Request, res: Response,
           include: {
             event: { include: { venue: true } },
             show: true,
+            promoCode: { select: { code: true } },
           },
         },
         eventSeat: { include: { seat: true } },
@@ -123,6 +148,8 @@ ordersRouter.get('/my-tickets', requireAuth, async (req: Request, res: Response,
         group = {
           id: order.id,
           totalCents: 0,
+          discountCents: order.userId === userId ? order.discountCents : 0,
+          promoCode: order.userId === userId ? order.promoCode?.code ?? null : null,
           createdAt: order.createdAt,
           event,
           show: order.show ? { id: order.show.id, startsAt: order.show.startsAt } : null,
@@ -133,6 +160,12 @@ ordersRouter.get('/my-tickets', requireAuth, async (req: Request, res: Response,
       }
       group.totalCents += t.eventSeat.price;
       group.tickets.push(ticket);
+    }
+
+    for (const group of groups.values()) {
+      if (!group.receivedFromOthers && group.discountCents > 0) {
+        group.totalCents = Math.max(0, group.totalCents - group.discountCents);
+      }
     }
 
     res.status(200).json({ orders: [...groups.values()] });

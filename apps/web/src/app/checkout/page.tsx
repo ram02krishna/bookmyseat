@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Clock } from 'lucide-react';
+import { ArrowLeft, Clock, Tag, X } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
 import { formatINR, formatEventDateTime } from '@/lib/format';
 import { deriveMyHold } from '@/lib/hold';
@@ -43,6 +43,14 @@ function CheckoutContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lapsed, setLapsed] = useState(false);
+  const [promoInput, setPromoInput] = useState('');
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    discountCents: number;
+    totalCents: number;
+  } | null>(null);
 
   // keep the same key across retries; only rotate after a definite 4xx rejection
   const idempotencyKey = useRef(safeUUID());
@@ -73,7 +81,11 @@ function CheckoutContent() {
   const seats = cartMatches ? selectedSeats : [];
   const expiresAt = cartMatches ? holdExpiresAt : null;
   const hasHold = cartMatches && heldSeatIds.length > 0;
-  const total = seats.reduce((sum, s) => sum + s.price, 0);
+  const subtotal = seats.reduce((sum, s) => sum + s.price, 0);
+  const validAppliedPromo =
+    appliedPromo && appliedPromo.discountCents + appliedPromo.totalCents === subtotal ? appliedPromo : null;
+  const discountCents = validAppliedPromo?.discountCents ?? 0;
+  const total = validAppliedPromo ? validAppliedPromo.totalCents : subtotal;
 
   const remaining = useCountdown(hasHold ? expiresAt : null, () => {
     setLapsed(true);
@@ -82,6 +94,30 @@ function CheckoutContent() {
   });
   const urgent = remaining !== null && remaining < 60;
   const expired = lapsed;
+
+  async function handleApplyPromo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!eventId || !promoInput.trim() || promoLoading || subtotal <= 0) return;
+    setPromoLoading(true);
+    setPromoError(null);
+    try {
+      const res = await apiFetch<{ code: string; discountCents: number; totalCents: number }>('/api/orders/validate-promo', {
+        method: 'POST',
+        body: JSON.stringify({
+          eventId,
+          subtotalCents: subtotal,
+          code: promoInput.trim().toUpperCase(),
+        }),
+      });
+      setAppliedPromo({ code: res.code, discountCents: res.discountCents, totalCents: res.totalCents });
+      setPromoInput('');
+    } catch (err: any) {
+      setAppliedPromo(null);
+      setPromoError(err?.message || 'Invalid promo code');
+    } finally {
+      setPromoLoading(false);
+    }
+  }
 
   async function handleConfirm() {
     if (!eventId || seats.length === 0 || isSubmitting) return;
@@ -95,6 +131,7 @@ function CheckoutContent() {
           seatIds: seats.map((s) => s.seatId),
           showId: showId || undefined,
           idempotencyKey: idempotencyKey.current,
+          promoCode: validAppliedPromo?.code,
         }),
       });
       clearHold();
@@ -218,9 +255,75 @@ function CheckoutContent() {
           </ul>
         </div>
 
-        <div className="flex items-baseline justify-between p-4 sm:p-5">
-          <span className="text-sm text-ink-2">Total</span>
-          <span className="text-2xl sm:text-3xl font-semibold tabular-nums">{formatINR(total)}</span>
+        <div className="space-y-3 p-4 sm:p-5">
+          <p className="eyebrow">Promo code</p>
+          {validAppliedPromo ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-ok/30 bg-ok-soft px-3 py-2 text-xs font-medium text-ok">
+              <span className="inline-flex items-center gap-1.5">
+                <Tag className="h-3.5 w-3.5" />
+                <span className="font-mono font-bold">{validAppliedPromo.code}</span> applied · saved{' '}
+                {formatINR(validAppliedPromo.discountCents)}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAppliedPromo(null);
+                  setPromoError(null);
+                }}
+                aria-label="Remove promo code"
+                className="inline-flex items-center gap-1 text-ok hover:underline"
+              >
+                <X className="h-3.5 w-3.5" />
+                Remove
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleApplyPromo} className="flex gap-2">
+              <input
+                type="text"
+                value={promoInput}
+                onChange={(e) => {
+                  setPromoInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''));
+                  if (promoError) setPromoError(null);
+                }}
+                placeholder="Enter promo code (e.g. FIRST10)"
+                maxLength={24}
+                aria-label="Promo code"
+                className="field flex-1 font-mono uppercase"
+              />
+              <button
+                type="submit"
+                disabled={promoLoading || !promoInput.trim()}
+                className="btn btn-secondary shrink-0 px-4"
+              >
+                {promoLoading ? 'Checking…' : 'Apply'}
+              </button>
+            </form>
+          )}
+          {promoError && (
+            <p className="text-xs text-danger" role="alert">
+              {promoError}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-2 p-4 sm:p-5">
+          {discountCents > 0 && (
+            <>
+              <div className="flex items-baseline justify-between text-sm text-ink-2">
+                <span>Subtotal</span>
+                <span className="tabular-nums">{formatINR(subtotal)}</span>
+              </div>
+              <div className="flex items-baseline justify-between text-sm font-medium text-ok">
+                <span>Discount ({validAppliedPromo?.code})</span>
+                <span className="tabular-nums">-{formatINR(discountCents)}</span>
+              </div>
+            </>
+          )}
+          <div className="flex items-baseline justify-between pt-1">
+            <span className="text-sm text-ink-2">Total</span>
+            <span className="text-2xl sm:text-3xl font-semibold tabular-nums">{formatINR(total)}</span>
+          </div>
         </div>
 
         <div className="space-y-4 p-4 sm:p-5">

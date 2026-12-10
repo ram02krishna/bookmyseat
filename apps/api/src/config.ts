@@ -24,6 +24,10 @@ const envSchema = z.object({
   RESEND_OVERRIDE_EMAIL: z.string().optional(),
   CLIENT_TICKETS_URL: z.string().optional(),
   QR_CODE_API_URL: z.string().optional(),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  CLOUDINARY_UPLOAD_FOLDER: z.string().default('bookmyseat/posters'),
 });
 
 const parsed = envSchema.safeParse(process.env);

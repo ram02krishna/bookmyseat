@@ -368,7 +368,8 @@ The login page shows a "Continue with Google" button when `NEXT_PUBLIC_GOOGLE_CL
 | `GET` | `/api/events/active-hold` | The signed-in user's current hold, if any | Public (empty when signed out) |
 | `POST` | `/api/events/:id/hold` | Atomically hold seats for 5 minutes | Signed in |
 | `POST` | `/api/events/:id/release` | Release held seats | Signed in |
-| `POST` | `/api/orders/confirm` | Confirm held seats, create tickets, send the email | Signed in |
+| `POST` | `/api/orders/validate-promo` | Validate a promo code and preview discount | Public |
+| `POST` | `/api/orders/confirm` | Confirm held seats, apply optional promo code, issue tickets | Signed in |
 | `GET` | `/api/orders/my-tickets` | The tickets the user holds now (grouped by order), with QR codes, pending transfers and whether they can be transferred | Signed in |
 | `POST` | `/api/tickets/:id/transfer` | Send a ticket to another email (the old QR stops working) | Ticket holder |
 | `DELETE` | `/api/tickets/:id/transfer` | Cancel a transfer that nobody has accepted yet | Ticket holder |
@@ -386,6 +387,10 @@ The login page shows a "Continue with Google" button when `NEXT_PUBLIC_GOOGLE_CL
 | `GET` / `POST` | `/api/organizer/staff` | List my staff and pending invites / invite a staff member by email | Organizer |
 | `DELETE` | `/api/organizer/staff/:id` | Remove a staff member's scanner access (they stay a customer) | Organizer |
 | `DELETE` | `/api/organizer/staff/invites/:id` | Cancel a staff invite that has not been used | Organizer |
+| `GET` / `POST` | `/api/organizer/promos` | List or create promo / discount codes | Organizer |
+| `PATCH` / `DELETE` | `/api/organizer/promos/:id` | Pause, activate, or delete a promo code | Organizer |
+| `GET` | `/api/organizer/uploads/cloudinary-status` | Check whether Cloudinary uploads are configured | Organizer |
+| `POST` | `/api/organizer/uploads/poster-signature` | Get signed Cloudinary parameters for direct poster upload | Organizer |
 | `GET` | `/api/organizer/organizers` | List organizers and pending organizer invites | Owner |
 | `POST` | `/api/organizer/organizers/invite` | Invite a new organizer by email | Owner |
 | `DELETE` | `/api/organizer/organizers/invites/:id` | Cancel an organizer invite that has not been used | Owner |

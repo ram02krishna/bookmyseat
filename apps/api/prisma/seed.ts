@@ -23,6 +23,7 @@ async function main() {
   // 1. Clean existing records
   await prisma.ticket.deleteMany();
   await prisma.order.deleteMany();
+  await prisma.promoCode.deleteMany();
   await prisma.eventSeat.deleteMany();
   await prisma.seat.deleteMany();
   await prisma.show.deleteMany();

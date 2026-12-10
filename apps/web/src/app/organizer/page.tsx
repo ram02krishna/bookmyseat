@@ -11,6 +11,9 @@ import { MAX_SEATS_PER_EVENT, MAX_SEATS_PER_ROW, optionalText, parseCount, previ
 import { localNowForInput, rupeesToPaise, sortShows } from '@/lib/shows';
 import { DeleteEventModal } from '@/components/DeleteEventModal';
 import { DuplicateEventModal } from '@/components/duplicate-event-modal';
+import { ModernDateTimeField } from '@/components/modern-datetime';
+import { PosterUpload } from '@/components/poster-upload';
+import { PromoManager } from '@/components/promo-manager';
 import { SalesAnalytics } from '@/components/sales-analytics';
 import { ShowManager, type ShowTimingItem } from '@/components/ShowManager';
 
@@ -274,8 +277,14 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
         </div>
         {!isCinema && (
           <div>
-            <label className="field-label">Starts</label>
-            <input type="datetime-local" min={localNowForInput()} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="field" />
+            <label className="field-label" htmlFor="create-starts-at">Starts</label>
+            <ModernDateTimeField
+              id="create-starts-at"
+              value={startsAt}
+              min={localNowForInput()}
+              onChange={setStartsAt}
+              ariaLabel="Event start date and time"
+            />
           </div>
         )}
         <div className={isCinema ? 'md:col-span-2' : undefined}>
@@ -306,19 +315,12 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
         </div>
         {isCinema ? (
           <>
-            <div>
-              <label className="field-label" htmlFor="create-poster-url">
-                Poster URL <span className="font-normal text-ink-3">(optional)</span>
-              </label>
-              <input
-                id="create-poster-url"
-                type="url"
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="https://…"
-                className="field"
-              />
-            </div>
+            <PosterUpload
+              id="create-poster-upload"
+              label="Poster"
+              value={imageUrl}
+              onChange={setImageUrl}
+            />
             <div>
               <label className="field-label" htmlFor="create-trailer-url">
                 Trailer URL <span className="font-normal text-ink-3">(optional)</span>
@@ -334,19 +336,12 @@ function CreateEventForm({ onDone }: { onDone: () => void }) {
             </div>
           </>
         ) : (
-          <div>
-            <label className="field-label" htmlFor="create-image-url">
-              Image URL <span className="font-normal text-ink-3">(optional)</span>
-            </label>
-            <input
-              id="create-image-url"
-              type="url"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="https://…"
-              className="field"
-            />
-          </div>
+          <PosterUpload
+            id="create-image-upload"
+            label="Cover image"
+            value={imageUrl}
+            onChange={setImageUrl}
+          />
         )}
       </div>
 
@@ -755,6 +750,8 @@ export default function OrganizerDashboardPage() {
       )}
 
       <SalesAnalytics events={(data?.events ?? []).map((e) => ({ id: e.id, title: e.title }))} />
+
+      <PromoManager events={(data?.events ?? []).map((e) => ({ id: e.id, title: e.title }))} />
 
       <section className="space-y-4" aria-labelledby="orders-heading">
         <h2 id="orders-heading" className="font-display text-xl sm:text-2xl font-semibold">

@@ -7,6 +7,7 @@ import { logger } from '../logger';
 import { broadcastSeatsSold } from '../socket';
 import { sendTicketConfirmationEmail } from './email.service';
 import { redisConnection } from '../redis';
+import { resolvePromoForEvent } from './promo.service';
 
 // marks held seats SOLD and issues Ticket rows (used by checkout & webhooks)
 export async function finalizeOrder(orderId: string, seatIds?: string[]) {
@@ -94,6 +95,22 @@ export async function finalizeOrder(orderId: string, seatIds?: string[]) {
 
     if (updateResult.count !== heldSeats.length) {
       throw new AppError(409, 'One or more seat holds expired before confirmation');
+    }
+
+    // atomically claim promo usage so concurrent checkouts cannot exceed maxUses
+    if (order.promoCodeId) {
+      const claimed = await tx.$queryRaw<Array<{ id: string }>>`
+        UPDATE "PromoCode"
+        SET "usedCount" = "usedCount" + 1, "updatedAt" = NOW()
+        WHERE id = ${order.promoCodeId}
+          AND "isActive" = true
+          AND ("expiresAt" IS NULL OR "expiresAt" > NOW())
+          AND ("maxUses" IS NULL OR "usedCount" < "maxUses")
+        RETURNING id;
+      `;
+      if (claimed.length === 0) {
+        throw new AppError(409, 'This promo code is no longer available or has reached its usage limit');
+      }
     }
 
     const updatedOrder = await tx.order.update({
@@ -189,8 +206,9 @@ export async function createAndConfirmBooking(params: {
   userId: string;
   showId?: string;
   idempotencyKey?: string;
+  promoCode?: string;
 }) {
-  const { eventId, seatIds, userId, showId, idempotencyKey } = params;
+  const { eventId, seatIds, userId, showId, idempotencyKey, promoCode } = params;
   const uniqueSeatIds = [...new Set(seatIds)];
 
   if (uniqueSeatIds.length === 0) {
@@ -255,7 +273,17 @@ export async function createAndConfirmBooking(params: {
     throw new AppError(400, 'All seats must be actively held by you before confirming booking');
   }
 
-  const totalCents = heldSeats.reduce((sum, s) => sum + s.price, 0);
+  const subtotalCents = heldSeats.reduce((sum, s) => sum + s.price, 0);
+  let promoCodeId: string | null = null;
+  let discountCents = 0;
+  let totalCents = subtotalCents;
+
+  if (promoCode && promoCode.trim()) {
+    const resolved = await resolvePromoForEvent(eventId, promoCode, subtotalCents);
+    promoCodeId = resolved.promo.id;
+    discountCents = resolved.discountCents;
+    totalCents = resolved.totalCents;
+  }
 
   let order;
   try {
@@ -266,6 +294,8 @@ export async function createAndConfirmBooking(params: {
         showId: showId || null,
         status: 'PENDING',
         totalCents,
+        discountCents,
+        promoCodeId,
         idempotencyKey: idempotencyKey || null,
       },
     });

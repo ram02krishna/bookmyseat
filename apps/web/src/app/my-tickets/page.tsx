@@ -28,6 +28,8 @@ interface TicketItem {
 interface OrderItem {
   id: string;
   totalCents: number;
+  discountCents?: number;
+  promoCode?: string | null;
   createdAt: string;
   event: { id: string; title: string; startsAt: string; location?: string | null; venue: { name: string } };
   show?: { id: string; startsAt: string } | null;
@@ -259,6 +261,11 @@ function OrderBlock({
         <div className="flex flex-wrap items-center justify-between gap-2 sm:block sm:text-right border-t border-line/60 pt-2 sm:border-0 sm:pt-0 print:border-0 print:pt-0">
           <div>
             <p className="text-base sm:text-lg font-semibold tabular-nums print:text-gray-900">{formatINR(order.totalCents)}</p>
+            {order.promoCode && (order.discountCents ?? 0) > 0 && (
+              <p className="text-[11px] font-medium text-ok tabular-nums">
+                Promo {order.promoCode} · -{formatINR(order.discountCents!)}
+              </p>
+            )}
             <p className="text-[11px] sm:text-xs text-ink-3 print:text-gray-600">
               {order.receivedFromOthers
                 ? 'Transferred to you'

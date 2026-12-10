@@ -10,6 +10,8 @@ import { formatINR } from '@/lib/format';
 import { VenueBadge } from '@/components/venue-badge';
 import { MAX_SEATS_PER_EVENT, optionalText } from '@/lib/seating';
 import { DeleteEventModal } from '@/components/DeleteEventModal';
+import { ModernDateTimeField } from '@/components/modern-datetime';
+import { PosterUpload } from '@/components/poster-upload';
 import { ShowManager, type ShowTimingItem } from '@/components/ShowManager';
 import { toLocalInput } from '@/lib/shows';
 
@@ -423,7 +425,13 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
             {!data.isCinema && (
               <div>
                 <label className="field-label" htmlFor="startsAt">Starts</label>
-                <input id="startsAt" type="datetime-local" value={form.startsAt} onChange={set('startsAt')} className={field} />
+                <ModernDateTimeField
+                  id="startsAt"
+                  value={form.startsAt}
+                  onChange={(next) => setForm((f) => ({ ...f, startsAt: next }))}
+                  disabled={!data.editable || save.isPending}
+                  ariaLabel="Event start date and time"
+                />
               </div>
             )}
             <div>
@@ -443,19 +451,13 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
 
           {data.canManageShows ? (
             <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="field-label" htmlFor="imageUrl">
-                  Poster URL <span className="font-normal text-ink-3">(optional)</span>
-                </label>
-                <input
-                  id="imageUrl"
-                  type="url"
-                  value={form.imageUrl}
-                  onChange={set('imageUrl')}
-                  placeholder="https://…"
-                  className={field}
-                />
-              </div>
+              <PosterUpload
+                id="edit-poster-upload"
+                label="Poster"
+                value={form.imageUrl}
+                onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+                disabled={!data.editable || save.isPending}
+              />
               <div>
                 <label className="field-label" htmlFor="trailerUrl">
                   Trailer URL <span className="font-normal text-ink-3">(optional)</span>
@@ -471,12 +473,13 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
               </div>
             </div>
           ) : (
-            <div>
-              <label className="field-label" htmlFor="imageUrl">
-                Image URL <span className="font-normal text-ink-3">(optional)</span>
-              </label>
-              <input id="imageUrl" type="url" value={form.imageUrl} onChange={set('imageUrl')} placeholder="https://…" className={field} />
-            </div>
+            <PosterUpload
+              id="edit-image-upload"
+              label="Cover image"
+              value={form.imageUrl}
+              onChange={(url) => setForm((f) => ({ ...f, imageUrl: url }))}
+              disabled={!data.editable || save.isPending}
+            />
           )}
 
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3">

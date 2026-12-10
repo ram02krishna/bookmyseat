@@ -246,8 +246,56 @@ export const ConfirmOrderSchema = z.object({
   seatIds: z.array(z.string().uuid('Invalid seat ID')).min(1, 'Select at least one seat').max(6),
   showId: z.string().uuid('Invalid show ID').optional(),
   idempotencyKey: z.string().uuid('Invalid idempotency key').optional(),
+  promoCode: z.string().trim().min(1).max(24).optional(),
 });
 export type ConfirmOrderInput = z.infer<typeof ConfirmOrderSchema>;
+
+export const PromoCodeValueSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9_-]{3,24}$/, 'Code must be 3–24 letters, numbers, hyphens, or underscores');
+
+export const CreatePromoCodeSchema = z
+  .object({
+    code: PromoCodeValueSchema,
+    discountType: z.enum(['PERCENT', 'FLAT']),
+    discountValue: z.number().int().positive('Discount value must be greater than 0'),
+    maxDiscountCents: z.number().int().positive().nullable().optional(),
+    minOrderCents: z.number().int().min(0).default(0),
+    maxUses: z.number().int().min(1, 'Usage limit must be at least 1').nullable().optional(),
+    eventId: z.string().uuid('Invalid event ID').nullable().optional(),
+    expiresAt: z.string().datetime('Must be a valid ISO datetime string').nullable().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.discountType === 'PERCENT' && val.discountValue > 100) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Percentage discount cannot exceed 100%',
+        path: ['discountValue'],
+      });
+    }
+    if (val.discountType === 'FLAT' && val.discountValue > 10_000_000) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Flat discount is too large',
+        path: ['discountValue'],
+      });
+    }
+  });
+export type CreatePromoCodeInput = z.infer<typeof CreatePromoCodeSchema>;
+
+export const UpdatePromoCodeSchema = z.object({
+  isActive: z.boolean(),
+});
+export type UpdatePromoCodeInput = z.infer<typeof UpdatePromoCodeSchema>;
+
+export const ValidatePromoSchema = z.object({
+  eventId: z.string().uuid('Invalid event ID'),
+  subtotalCents: z.number().int().positive('Subtotal must be positive'),
+  code: PromoCodeValueSchema,
+});
+export type ValidatePromoInput = z.infer<typeof ValidatePromoSchema>;
 
 export const TransferTicketSchema = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid email address'),

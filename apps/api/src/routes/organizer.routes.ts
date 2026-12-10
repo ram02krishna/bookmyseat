@@ -1,5 +1,7 @@
+import crypto from 'crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import { prisma } from '../db';
+import { config } from '../config';
 import { validateBody } from '../middleware/validate';
 import {
   CreateEventSchema,
@@ -8,6 +10,8 @@ import {
   CreateShowSchema,
   UpdateShowSchema,
   DuplicateEventSchema,
+  CreatePromoCodeSchema,
+  UpdatePromoCodeSchema,
   PRICING_TIERS,
 } from '@repo/shared';
 import { requireAuth, requireRole, requireOwner } from '../middleware/auth';
@@ -391,6 +395,17 @@ organizerRouter.get('/stats', async (req: Request, res: Response, next: NextFunc
     `;
     const statsByEvent = new Map(seatStats.map((r) => [r.eventId, r]));
 
+    const orderRevStats = ownedIds.length
+      ? await prisma.$queryRaw<Array<{ eventId: string; revenue: bigint | null }>>`
+          SELECT "eventId", COALESCE(SUM("totalCents"), 0) AS revenue
+          FROM "Order"
+          WHERE status = 'CONFIRMED'::"OrderStatus"
+            AND "eventId" IN (${Prisma.join(ownedIds)})
+          GROUP BY "eventId"
+        `
+      : [];
+    const revenueByEvent = new Map(orderRevStats.map((r) => [r.eventId, Number(r.revenue ?? 0)]));
+
     const eventStats = events.map((ev) => {
       const st = statsByEvent.get(ev.id);
       const total = Number(st?.total ?? 0);
@@ -411,7 +426,7 @@ organizerRouter.get('/stats', async (req: Request, res: Response, next: NextFunc
         heldSeats: held,
         availableSeats: total - sold - held,
         occupancyRate,
-        revenueCents: Number(st?.revenue ?? 0),
+        revenueCents: revenueByEvent.get(ev.id) ?? Number(st?.revenue ?? 0),
       };
     });
 
@@ -776,3 +791,136 @@ organizerRouter.delete(
     }
   }
 );
+
+// ---- promo / discount codes ----
+
+organizerRouter.get('/promos', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const promos = await prisma.promoCode.findMany({
+      where: { organizerId: req.user!.userId },
+      include: { event: { select: { id: true, title: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.status(200).json({ promos });
+  } catch (err) {
+    next(err);
+  }
+});
+
+organizerRouter.post(
+  '/promos',
+  validateBody(CreatePromoCodeSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const organizerId = req.user!.userId;
+      const { code, discountType, discountValue, maxDiscountCents, minOrderCents, maxUses, eventId, expiresAt } =
+        req.body;
+
+      if (eventId) {
+        const owned = await prisma.event.findFirst({
+          where: { id: eventId, organizerId },
+          select: { id: true },
+        });
+        if (!owned) {
+          return next(new AppError(404, 'Event not found'));
+        }
+      }
+
+      if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) {
+        return next(new AppError(400, 'Expiry date must be in the future'));
+      }
+
+      try {
+        const promo = await prisma.promoCode.create({
+          data: {
+            organizerId,
+            eventId: eventId || null,
+            code,
+            discountType,
+            discountValue,
+            maxDiscountCents: maxDiscountCents ?? null,
+            minOrderCents,
+            maxUses: maxUses ?? null,
+            expiresAt: expiresAt ? new Date(expiresAt) : null,
+          },
+          include: { event: { select: { id: true, title: true } } },
+        });
+        res.status(201).json({ promo });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          return next(new AppError(409, `Promo code ${code} already exists`));
+        }
+        throw err;
+      }
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+organizerRouter.patch(
+  '/promos/:id',
+  validateBody(UpdatePromoCodeSchema),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = String(req.params.id);
+      const updated = await prisma.promoCode.updateMany({
+        where: { id, organizerId: req.user!.userId },
+        data: { isActive: req.body.isActive },
+      });
+      if (updated.count === 0) {
+        return next(new AppError(404, 'Promo code not found'));
+      }
+      res.status(200).json({ message: 'Promo code updated' });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+organizerRouter.delete('/promos/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { count } = await prisma.promoCode.deleteMany({
+      where: { id: String(req.params.id), organizerId: req.user!.userId },
+    });
+    if (count === 0) {
+      return next(new AppError(404, 'Promo code not found'));
+    }
+    res.status(200).json({ message: 'Promo code deleted' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---- direct Cloudinary poster uploads ----
+
+organizerRouter.get('/uploads/cloudinary-status', (_req: Request, res: Response) => {
+  const configured = Boolean(
+    config.CLOUDINARY_CLOUD_NAME && config.CLOUDINARY_API_KEY && config.CLOUDINARY_API_SECRET,
+  );
+  res.status(200).json({ configured });
+});
+
+organizerRouter.post('/uploads/poster-signature', (_req: Request, res: Response, next: NextFunction) => {
+  if (!config.CLOUDINARY_CLOUD_NAME || !config.CLOUDINARY_API_KEY || !config.CLOUDINARY_API_SECRET) {
+    return next(
+      new AppError(
+        503,
+        'Cloudinary upload is not configured yet. Add CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET to .env, or paste an image URL.',
+      ),
+    );
+  }
+
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = config.CLOUDINARY_UPLOAD_FOLDER;
+  const toSign = `folder=${folder}&timestamp=${timestamp}${config.CLOUDINARY_API_SECRET}`;
+  const signature = crypto.createHash('sha1').update(toSign).digest('hex');
+
+  res.status(200).json({
+    cloudName: config.CLOUDINARY_CLOUD_NAME,
+    apiKey: config.CLOUDINARY_API_KEY,
+    timestamp,
+    folder,
+    signature,
+  });
+});

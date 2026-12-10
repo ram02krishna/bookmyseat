@@ -76,6 +76,10 @@ To connect your deployed Vercel frontend with the backend API:
    ORGANIZER_PASSWORD=replace-with-a-unique-password-of-at-least-8-characters
    RESEND_API_KEY=re_your_resend_key
    RESEND_FROM_EMAIL=BookMySeat <tickets@your-verified-domain.com>
+   # Optional: direct poster uploads from organizer dashboard
+   CLOUDINARY_CLOUD_NAME=your_cloud_name
+   CLOUDINARY_API_KEY=your_api_key
+   CLOUDINARY_API_SECRET=your_api_secret
    ```
 
    > **Google sign-in:** add your Vercel URL under *Authorized JavaScript origins* of the OAuth client in Google Cloud Console (see the README), and use the same Client ID for `GOOGLE_CLIENT_ID` (API) and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (web).
