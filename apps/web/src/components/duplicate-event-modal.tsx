@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Copy, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { ModernDateTimeField } from '@/components/modern-datetime';
 import { localNowForInput } from '@/lib/shows';
 
 // Copies an event (seat map, prices, showtimes) to a new date, then opens the copy so it can be edited
@@ -97,14 +98,12 @@ export function DuplicateEventModal({
             <label htmlFor="dup-start" className="field-label">
               New start date and time
             </label>
-            <input
+            <ModernDateTimeField
               id="dup-start"
-              type="datetime-local"
-              required
               min={localNowForInput()}
               value={startsAt}
-              onChange={(e) => setStartsAt(e.target.value)}
-              className="field"
+              onChange={setStartsAt}
+              ariaLabel="New start date and time"
             />
             <p className="mt-1.5 text-xs text-ink-3">
               For a cinema with several showtimes, every show moves by the same amount, so the first show starts at this time.

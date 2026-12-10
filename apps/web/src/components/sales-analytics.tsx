@@ -2,8 +2,10 @@
 
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Calendar } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { formatINR } from '@/lib/format';
+import { ModernSelect } from '@/components/modern-select';
 
 interface Analytics {
   range: { days: number; from: string; to: string };
@@ -180,31 +182,27 @@ export function SalesAnalytics({ events }: { events: Array<{ id: string; title: 
           <p className="text-sm text-ink-2">Tickets and revenue by the day they were bought (India time).</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <select
+          <ModernSelect
             value={eventId}
-            onChange={(e) => setEventId(e.target.value)}
-            className="field !w-auto max-w-[220px] !py-1.5 text-sm"
-            aria-label="Event"
-          >
-            <option value="">All events</option>
-            {events.map((ev) => (
-              <option key={ev.id} value={ev.id}>
-                {ev.title}
-              </option>
-            ))}
-          </select>
-          <select
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            className="field !w-auto !py-1.5 text-sm"
-            aria-label="Time range"
-          >
-            {RANGES.map((r) => (
-              <option key={r.days} value={r.days}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+            onChange={setEventId}
+            ariaLabel="Event"
+            compact
+            align="right"
+            className="min-w-[160px] max-w-[240px]"
+            options={[
+              { value: '', label: 'All events' },
+              ...events.map((ev) => ({ value: ev.id, label: ev.title })),
+            ]}
+          />
+          <ModernSelect
+            value={String(days)}
+            onChange={(v) => setDays(Number(v))}
+            ariaLabel="Time range"
+            compact
+            align="right"
+            icon={<Calendar className="h-3.5 w-3.5" />}
+            options={RANGES.map((r) => ({ value: String(r.days), label: r.label }))}
+          />
         </div>
       </div>
 

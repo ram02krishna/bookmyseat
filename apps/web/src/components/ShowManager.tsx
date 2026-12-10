@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Clock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { apiFetch, ApiError } from '@/lib/api';
 import { formatINR, formatEventDateTime } from '@/lib/format';
+import { ModernDateTimeField } from '@/components/modern-datetime';
 import {
   localNowForInput,
   latestShowPricing,
@@ -274,13 +275,12 @@ export function ShowManager({
               <label className="field-label" htmlFor="show-startsAt">
                 Date &amp; time
               </label>
-              <input
+              <ModernDateTimeField
                 id="show-startsAt"
-                type="datetime-local"
                 min={localNowForInput()}
                 value={values.startsAt}
-                onChange={set('startsAt')}
-                className="field"
+                onChange={(next) => setValues((v) => ({ ...v, startsAt: next }))}
+                ariaLabel="Showtime date and time"
               />
             </div>
             <div className="grid grid-cols-3 gap-3">
