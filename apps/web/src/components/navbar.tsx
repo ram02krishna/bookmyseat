@@ -50,10 +50,10 @@ export function Navbar() {
   const links = [
     { href: '/', label: 'Events' },
     { href: '/my-tickets', label: 'My tickets' },
+    ...(user?.role === 'ORGANIZER' ? [{ href: '/organizer', label: 'Dashboard' }] : []),
     ...(user?.role === 'STAFF' || user?.role === 'ORGANIZER'
       ? [{ href: '/staff/scanner', label: 'Scanner' }]
       : []),
-    ...(user?.role === 'ORGANIZER' ? [{ href: '/organizer', label: 'Dashboard' }] : []),
   ];
 
   const isActive = (href: string) =>
