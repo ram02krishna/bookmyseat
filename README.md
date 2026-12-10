@@ -32,7 +32,7 @@ This project solves these problems with database-level atomicity, deterministic 
                        |  - Real-Time Socket.IO Client         |
                        |  - Live Rotating QR & Ticket Transfer |
                        |  - Event-Wise Ticket Print Engine     |
-                       |  - Organizer Analytics & CSV Export   |
+                       |  - Organizer Analytics, Promos & CSV  |
                        |  - Staff Camera Turnstile Scanner     |
                        +-------------------+-------------------+
                                            |
@@ -45,8 +45,8 @@ This project solves these problems with database-level atomicity, deterministic 
                        |  - JWT Cookie & Google ID Token Auth  |
                        |  - Socket.IO Per-Event Rooms          |
                        |  - Resend Email Service (IST Timezone)|
-                       |  - Live HMAC QR & Ticket Transfers    |
-                       |  - Cinema Show Scheduler & CSV Export |
+                       |  - Live HMAC QR, Transfers & Promos   |
+                       |  - Cinema Scheduler & Cloudinary Sign |
                        +---------+-------------------+---------+
                                  |                   |
                Atomic $queryRaw  |                   | Delayed Jobs
@@ -56,7 +56,7 @@ This project solves these problems with database-level atomicity, deterministic 
             |        PostgreSQL         |   |   Redis (BullMQ)  |
             |  - EventSeat (Unique idx) |   |  - 5-Min Expiry   |
             |  - Multi-Showtime Show    |   |  - 60s Sweeper    |
-            |  - Transfers & Invites    |   |  - Micro-Caching  |
+            |  - Transfers,Promos,Invite|   |  - Micro-Caching  |
             |  - Atomic UPDATE ...      |   +-------------------+
             +---------------------------+
 ```
@@ -103,8 +103,8 @@ if (updatedRows.length !== sortedIds.length) {
 - A 60-second periodic job runs the same conditional release for any expired hold the worker missed (for example after a restart).
 - The database is the source of truth: every query treats an expired hold as available, even before it is swept.
 
-### 5. Idempotent checkout
-`POST /api/orders/confirm` accepts an `idempotencyKey`. Replaying the same key returns the original order instead of creating a second one, including when two identical requests race.
+### 5. Idempotent checkout & atomic promo redemptions
+`POST /api/orders/confirm` accepts an `idempotencyKey` and an optional `promoCode`. Replaying the same key returns the original order instead of creating a second one, and promo usage counts (`usedCount < maxUses`) are claimed with an atomic conditional `UPDATE` inside the same transaction as ticket issuance so concurrent checkouts can never exceed a coupon's limit.
 
 ### 6. Atomic gate check-in
 Two scanners reading the same QR code at once cannot both succeed:
@@ -178,12 +178,12 @@ seat-lock/
 │   │       ├── jobs/             # BullMQ expiry queue/worker, periodic cleanup
 │   │       ├── middleware/       # auth + roles, rate limit, Zod validation
 │   │       ├── routes/           # auth, events, orders, tickets, organizer
-│   │       ├── services/         # holds, orders, ticketTransfer, qr, csv, events, seatLayout, email, organizerInit, venueTemplates
+│   │       ├── services/         # holds, orders, promo, ticketTransfer, qr, csv, events, seatLayout, email, organizerInit, venueTemplates
 │   │       └── app.ts, index.ts, socket.ts, redis.ts, config.ts ...
 │   └── web/                      # Next.js frontend
 │       └── src/
 │           ├── app/              # events/[id], checkout, my-tickets, organizer, organizer/events/[id]/edit, staff/scanner, login
-│           ├── components/       # seat-map, google-button, live-qr, transfer-ticket-modal, sales-analytics, duplicate-event-modal, ShowManager ...
+│           ├── components/       # seat-map, poster-upload, promo-manager, modern-select, modern-datetime, google-button, live-qr, transfer-ticket-modal, sales-analytics, duplicate-event-modal, ShowManager ...
 │           ├── hooks/            # countdown, live socket updates
 │           ├── lib/, store/      # helpers, Zustand cart store
 ├── packages/shared/              # Zod schemas and types shared by api and web
@@ -310,6 +310,7 @@ The full list with comments is in [`.env.example`](./.env.example). The ones you
 | `GOOGLE_CLIENT_ID` | API | Google OAuth Client ID. Leave empty to switch Google sign-in off |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Web | Same Client ID, shows the Google button (set in `apps/web/.env`) |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | API | Email delivery (required in production) |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | API | Direct signed poster uploads from the organizer dashboard (optional) |
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SOCKET_URL` | Web | Where the browser finds the API (default `http://localhost:4000`; set in `apps/web/.env`) |
 
 ---
@@ -319,7 +320,7 @@ The full list with comments is in [`.env.example`](./.env.example). The ones you
 | Role | How it is created | Can do |
 |---|---|---|
 | **ORGANIZER (owner)** | The account created at API start-up from `ORGANIZER_EMAIL` (or by the seed) | Everything an organizer can do, and also invite new organizers from the dashboard |
-| **ORGANIZER** | Invited by the owner | Use the `/organizer` dashboard: create, edit, duplicate and delete their own events, manage cinema showtimes and tier prices, see revenue, occupancy and sales analytics, download attendee lists as CSV, invite and remove their own gate staff |
+| **ORGANIZER** | Invited by the owner | Use the `/organizer` dashboard: create, edit, duplicate and delete their own events, upload posters via Cloudinary, manage cinema showtimes, tier prices and promo codes, see revenue, occupancy and sales analytics, download attendee lists as CSV, invite and remove their own gate staff |
 | **STAFF** | Invited by an organizer | Use `/staff/scanner` (camera QR scanner or manual code entry) to check in tickets for **that organizer's events only** |
 | **CUSTOMER** | Anyone who signs up with Google or with email | Browse events, pick showtimes and seats, hold seats for 5 minutes, check out, view, print and transfer tickets |
 
@@ -399,10 +400,11 @@ The login page shows a "Continue with Google" button when `NEXT_PUBLIC_GOOGLE_CL
 
 ## Event Editing, Analytics & Organizer Tools
 
-- **Ownership:** every event belongs to the organizer who created it; edits, deletes, duplication, CSV exports and stats check this.
-- **Capacity-driven seats:** the organizer picks total seats (1-2000), optional seats per row and the VIP / Premium split; the seat map is generated from that.
+- **Ownership:** every event belongs to the organizer who created it; edits, deletes, duplication, promo codes, CSV exports and stats check this.
+- **Capacity-driven seats:** the organizer picks total seats (1–2000), optional seats per row and the VIP / Premium split. Automatic row widths scale cleanly in even symmetrical blocks (`12` per row up to 80 seats, `18` / `9+9` for 81–300, `24` for 301–700, `28` for 701+) with partial rows centered across the aisle and aligned outer row labels.
 - **Safe changes:** growing capacity appends seats at the back; shrinking only removes seats that are not sold or currently held. Changing the date, venue or location of an event with sold tickets requires confirmation and emails the ticket holders (times in IST).
-- **Posters & trailers:** events support optional poster images (`imageUrl`) and cinema trailer links (`trailerUrl`).
+- **Posters & trailers:** upload poster images directly to **Cloudinary** (up to 5 MB via signed server upload parameters, with an optional URL input fallback) and attach cinema trailer links (`trailerUrl`).
+- **Promo & discount codes:** create percentage (`FIRST10` with optional max discount cap) or flat `₹` coupons scoped globally or to one event, with optional minimum order, usage limits (`maxUses`), expiry, pause/activate controls, and live validation at `/checkout`.
 - **Event duplication:** duplicate any owned event (seat map, pricing and showtimes) to a new date from the organizer dashboard.
 - **Sales analytics & CSV export:** view daily sales and revenue by tier (`7`, `30`, `90`, `365` days, optionally filtered by event), and export per-event attendee lists as CSV.
 
