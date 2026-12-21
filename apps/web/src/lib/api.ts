@@ -60,5 +60,5 @@ export async function downloadFile(endpoint: string, fileName: string): Promise<
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 30_000);
 }

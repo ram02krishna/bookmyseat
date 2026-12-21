@@ -56,6 +56,11 @@ export async function holdSeats(params: {
   }
 
   const { heldSeats, released, holdExpiresAt } = await prisma.$transaction(async (tx) => {
+    // Serialize holds and show/deletion operations at the event level.
+    await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE;
+    `;
+
     // lock user row so two parallel requests can't create overlapping holds
     const lockedUser = await tx.$queryRaw<Array<{ id: string }>>`
       SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE;
@@ -144,6 +149,7 @@ export async function holdSeats(params: {
   void scheduleHoldExpiry(
     {
       eventId,
+      showId,
       seatIds: heldSeats.map((s) => s.seatId),
       userId,
     },

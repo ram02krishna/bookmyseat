@@ -12,6 +12,9 @@ import Redis from 'ioredis';
 const prisma = new PrismaClient();
 
 async function main() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DB_CLEAN !== 'true') {
+    throw new Error('Refusing to clean a production database. Set ALLOW_DB_CLEAN=true only for an intentional maintenance clean.');
+  }
   console.log('Cleaning database data...');
 
   // 1. Delete all Tickets

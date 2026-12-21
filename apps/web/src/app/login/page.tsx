@@ -25,6 +25,7 @@ function PasswordField({
   autoComplete,
   minLength,
   autoFocus,
+  id,
 }: {
   label: string;
   value: string;
@@ -32,13 +33,15 @@ function PasswordField({
   autoComplete: string;
   minLength?: number;
   autoFocus?: boolean;
+  id: string;
 }) {
   const [shown, setShown] = useState(false);
   return (
     <div>
-      <label className="field-label">{label}</label>
+      <label className="field-label" htmlFor={id}>{label}</label>
       <div className="relative">
         <input
+          id={id}
           type={shown ? 'text' : 'password'}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -64,8 +67,9 @@ function PasswordField({
 function CodeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div>
-      <label className="field-label">6-digit code</label>
+      <label className="field-label" htmlFor="auth-code">6-digit code</label>
       <input
+        id="auth-code"
         type="text"
         inputMode="numeric"
         autoComplete="one-time-code"
@@ -121,6 +125,18 @@ function LoginForm() {
     if (me?.user) router.replace(landingPage(me.user.role));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, redirectTo, router]);
+
+  useEffect(() => {
+    const nextMode: AuthMode =
+      searchParams.get('mode') === 'register' || searchParams.get('mode') === 'signup'
+        ? 'register'
+        : 'login';
+    if (mode === 'login' || mode === 'register') {
+      setMode(nextMode);
+      setError(null);
+      setInfo(null);
+    }
+  }, [searchParams, mode]);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -222,8 +238,9 @@ function LoginForm() {
 
   const emailField = (autoFocus = false) => (
     <div>
-      <label className="field-label">Email</label>
+      <label className="field-label" htmlFor="auth-email">Email</label>
       <input
+        id="auth-email"
         type="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
@@ -282,8 +299,18 @@ function LoginForm() {
                 key={m}
                 type="button"
                 role="tab"
+                id={`auth-tab-${m}`}
+                aria-controls="auth-tab-panel"
                 aria-selected={mode === m}
+                tabIndex={mode === m ? 0 : -1}
                 onClick={() => switchMode(m)}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    switchMode(m === 'login' ? 'register' : 'login');
+                    document.getElementById(`auth-tab-${m === 'login' ? 'register' : 'login'}`)?.focus();
+                  }
+                }}
                 className={`rounded-md py-2.5 text-sm font-semibold transition min-h-[42px] ${mode === m ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink'
                   }`}
               >
@@ -321,7 +348,7 @@ function LoginForm() {
           <form onSubmit={handleLogin} className="space-y-4">
             {emailField(true)}
             <div className="space-y-1.5">
-              <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
+              <PasswordField id="login-password" label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
               <div className="text-right">
                 <button type="button" onClick={() => switchMode('forgot')} className="text-[13px] text-ink-3 hover:text-accent">
                   Forgot your password?
@@ -337,7 +364,7 @@ function LoginForm() {
         {mode === 'register' && (
           <form onSubmit={handleSendRegisterCode} className="space-y-4">
             {emailField(true)}
-            <PasswordField label="Password (6+ characters)" value={password} onChange={setPassword} autoComplete="new-password" minLength={6} />
+            <PasswordField id="register-password" label="Password (6+ characters)" value={password} onChange={setPassword} autoComplete="new-password" minLength={6} />
             <button type="submit" disabled={isLoading} className="btn btn-primary w-full">
               {isLoading ? 'Signing up…' : 'Sign up'}
             </button>
@@ -377,7 +404,7 @@ function LoginForm() {
           <form onSubmit={handleReset} className="space-y-4">
             {devHint}
             <CodeField value={otp} onChange={setOtp} />
-            <PasswordField label="New password (6+ characters)" value={newPassword} onChange={setNewPassword} autoComplete="new-password" minLength={6} />
+            <PasswordField id="reset-password" label="New password (6+ characters)" value={newPassword} onChange={setNewPassword} autoComplete="new-password" minLength={6} />
             <button type="submit" disabled={isLoading || otp.length !== 6 || newPassword.length < 6} className="btn btn-primary w-full">
               {isLoading ? 'Saving…' : 'Set new password'}
             </button>

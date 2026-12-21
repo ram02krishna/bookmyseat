@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../errors';
+import { redisConnection } from '../redis';
 
 interface Bucket {
   count: number;
@@ -8,30 +9,41 @@ interface Bucket {
 
 // simple per-process fixed-window limiter (keyed by IP + route)
 export function rateLimit(options: { windowMs: number; max: number; message?: string }) {
-  const buckets = new Map<string, Bucket>();
+  const localBuckets = new Map<string, Bucket>();
 
-  // Remove expired entries so the map stays bounded.
   setInterval(() => {
     const now = Date.now();
-    for (const [key, bucket] of buckets) {
-      if (bucket.resetAt <= now) buckets.delete(key);
+    for (const [key, bucket] of localBuckets) {
+      if (bucket.resetAt <= now) localBuckets.delete(key);
     }
   }, options.windowMs).unref();
 
-  return (req: Request, _res: Response, next: NextFunction) => {
+  return async (req: Request, _res: Response, next: NextFunction) => {
     const key = `${req.ip}:${req.baseUrl}${req.path}`;
-    const now = Date.now();
-    const bucket = buckets.get(key);
+    const redisKey = `rate_limit:${Buffer.from(key).toString('base64url')}`;
 
-    if (!bucket || bucket.resetAt <= now) {
-      buckets.set(key, { count: 1, resetAt: now + options.windowMs });
+    try {
+      const count = await redisConnection.incr(redisKey);
+      if (count === 1) {
+        await redisConnection.pexpire(redisKey, options.windowMs);
+      }
+      if (count > options.max) {
+        return next(new AppError(429, options.message ?? 'Too many attempts. Please wait a moment and try again.'));
+      }
       return next();
+    } catch {
+      // Redis outages must not disable the API; keep a bounded process-local fallback.
+      const now = Date.now();
+      const bucket = localBuckets.get(key);
+      if (!bucket || bucket.resetAt <= now) {
+        localBuckets.set(key, { count: 1, resetAt: now + options.windowMs });
+        return next();
+      }
+      bucket.count += 1;
+      if (bucket.count > options.max) {
+        return next(new AppError(429, options.message ?? 'Too many attempts. Please wait a moment and try again.'));
+      }
+      next();
     }
-
-    bucket.count += 1;
-    if (bucket.count > options.max) {
-      return next(new AppError(429, options.message ?? 'Too many attempts. Please wait a moment and try again.'));
-    }
-    next();
   };
 }

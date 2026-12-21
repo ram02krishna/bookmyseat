@@ -129,10 +129,13 @@ export async function claimPendingTransfers(user: Person): Promise<number> {
         data: { status: TransferStatus.ACCEPTED, toUserId: user.id, completedAt: new Date() },
       });
       if (won.count !== 1) return;
-      await tx.ticket.updateMany({
+      const ownershipUpdate = await tx.ticket.updateMany({
         where: { id: transfer.ticketId, ownerId: transfer.fromUserId },
         data: { ownerId: user.id },
       });
+      if (ownershipUpdate.count !== 1) {
+        throw new AppError(409, 'This ticket ownership changed while the transfer was being claimed');
+      }
       claimed++;
     });
   }

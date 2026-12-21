@@ -213,34 +213,45 @@ organizerRouter.get('/analytics', async (req: Request, res: Response, next: Next
     const eventFilter = eventId ? Prisma.sql`AND e."id" = ${eventId}` : Prisma.empty;
 
     const perDay = await prisma.$queryRaw<Array<{ day: string; tickets: bigint; revenue: bigint }>>`
-      SELECT to_char((o."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day,
-             COUNT(t."id") AS tickets,
-             COALESCE(SUM(es."price"), 0) AS revenue
-      FROM "Ticket" t
-      JOIN "Order" o ON o."id" = t."orderId"
-      JOIN "EventSeat" es ON es."id" = t."eventSeatId"
-      JOIN "Event" e ON e."id" = o."eventId"
-      WHERE o."status" = 'CONFIRMED'::"OrderStatus"
-        AND e."organizerId" = ${organizerId}
-        AND o."createdAt" >= (${since}::timestamptz AT TIME ZONE 'UTC')
-        ${eventFilter}
+      WITH ranked_sales AS (
+        SELECT o."id" AS "orderId", o."createdAt", o."discountCents",
+               t."id", es."price",
+               ROW_NUMBER() OVER (PARTITION BY o."id" ORDER BY t."createdAt", t."id") AS rn
+        FROM "Ticket" t
+        JOIN "Order" o ON o."id" = t."orderId"
+        JOIN "EventSeat" es ON es."id" = t."eventSeatId"
+        JOIN "Event" e ON e."id" = o."eventId"
+        WHERE o."status" = 'CONFIRMED'::"OrderStatus"
+          AND e."organizerId" = ${organizerId}
+          AND o."createdAt" >= (${since}::timestamptz AT TIME ZONE 'UTC')
+          ${eventFilter}
+      )
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day,
+             COUNT("id") AS tickets,
+             COALESCE(SUM("price" - CASE WHEN rn = 1 THEN "discountCents" ELSE 0 END), 0) AS revenue
+      FROM ranked_sales
       GROUP BY 1
     `;
 
     const perTier = await prisma.$queryRaw<Array<{ tier: string; tickets: bigint; revenue: bigint }>>`
-      SELECT s."tier" AS tier,
-             COUNT(t."id") AS tickets,
-             COALESCE(SUM(es."price"), 0) AS revenue
-      FROM "Ticket" t
-      JOIN "Order" o ON o."id" = t."orderId"
-      JOIN "EventSeat" es ON es."id" = t."eventSeatId"
-      JOIN "Seat" s ON s."id" = es."seatId"
-      JOIN "Event" e ON e."id" = o."eventId"
-      WHERE o."status" = 'CONFIRMED'::"OrderStatus"
-        AND e."organizerId" = ${organizerId}
-        AND o."createdAt" >= (${since}::timestamptz AT TIME ZONE 'UTC')
-        ${eventFilter}
-      GROUP BY s."tier"
+      WITH ranked_sales AS (
+        SELECT o."id" AS "orderId", o."discountCents", t."id", es."price", s."tier",
+               ROW_NUMBER() OVER (PARTITION BY o."id" ORDER BY t."createdAt", t."id") AS rn
+        FROM "Ticket" t
+        JOIN "Order" o ON o."id" = t."orderId"
+        JOIN "EventSeat" es ON es."id" = t."eventSeatId"
+        JOIN "Seat" s ON s."id" = es."seatId"
+        JOIN "Event" e ON e."id" = o."eventId"
+        WHERE o."status" = 'CONFIRMED'::"OrderStatus"
+          AND e."organizerId" = ${organizerId}
+          AND o."createdAt" >= (${since}::timestamptz AT TIME ZONE 'UTC')
+          ${eventFilter}
+      )
+      SELECT "tier",
+             COUNT("id") AS tickets,
+             COALESCE(SUM("price" - CASE WHEN rn = 1 THEN "discountCents" ELSE 0 END), 0) AS revenue
+      FROM ranked_sales
+      GROUP BY "tier"
     `;
 
     const byDay = new Map(perDay.map((r) => [r.day, r]));

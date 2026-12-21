@@ -316,7 +316,7 @@ export default function EventSeatMapPage({ params }: EventPageProps) {
 
       <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 w-full">
-          <SeatMap seats={seats} venueLayout={venue.layout} />
+          <SeatMap seats={seats} venueLayout={venue.layout} interactive={!started} />
         </div>
         <CartPanel
           eventId={eventId}
