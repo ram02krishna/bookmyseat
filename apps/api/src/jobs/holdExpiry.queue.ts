@@ -4,6 +4,7 @@ import { logger } from '../logger';
 
 export interface HoldExpiryData {
   eventId: string;
+  showId?: string;
   seatIds: string[];
   userId: string;
 }

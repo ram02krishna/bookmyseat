@@ -6,29 +6,20 @@ import { Role } from '@prisma/client';
 
 export async function ensureDefaultOrganizer() {
   try {
-    const existingOrganizer = await prisma.user.findFirst({
-      where: { role: Role.ORGANIZER },
-    });
-
-    if (existingOrganizer) {
-      logger.info(`Organizer account verified: ${existingOrganizer.email}`);
-      await assignOrphanEvents(existingOrganizer.id);
-      return;
-    }
-
-    // Check if the default email exists
     const email = config.ORGANIZER_EMAIL.trim().toLowerCase();
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
-    });
+    const configuredOrganizer = await prisma.user.findUnique({ where: { email } });
 
-    if (existingUser) {
-      await prisma.user.update({
-        where: { id: existingUser.id },
-        data: { role: Role.ORGANIZER },
-      });
-      logger.info(`Promoted existing user ${email} to Organizer`);
-      await assignOrphanEvents(existingUser.id);
+    if (configuredOrganizer) {
+      if (configuredOrganizer.role !== Role.ORGANIZER) {
+        await prisma.user.update({
+          where: { id: configuredOrganizer.id },
+          data: { role: Role.ORGANIZER },
+        });
+        logger.info(`Promoted configured account ${email} to Organizer`);
+      } else {
+        logger.info(`Organizer account verified: ${configuredOrganizer.email}`);
+      }
+      await assignOrphanEvents(configuredOrganizer.id);
       return;
     }
 

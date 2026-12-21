@@ -45,6 +45,7 @@ export interface VenueLayout {
 interface SeatMapProps {
   seats: SeatData[];
   venueLayout?: VenueLayout;
+  interactive?: boolean;
 }
 
 type SeatKind = 'available' | 'selected' | 'held' | 'sold';
@@ -194,7 +195,7 @@ const SeatNode = memo(function SeatNode({
   );
 });
 
-export function SeatMap({ seats, venueLayout }: SeatMapProps) {
+export function SeatMap({ seats, venueLayout, interactive = true }: SeatMapProps) {
   const { selectedSeats, heldSeatIds, toggleSeat, removeSeats } = useCartStore();
   const [activeSeat, setActiveSeat] = useState<SeatData | null>(null);
   const [tierFilter, setTierFilter] = useState<string | null>(null);
@@ -322,7 +323,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
       if (isDraggingRef.current || justDraggedRef.current) return;
       setActiveSeat(seat);
       const kind = kindOf(seat);
-      if (kind === 'sold' || kind === 'held') return;
+      if (!interactive || kind === 'sold' || kind === 'held') return;
 
       const item: SeatItem = {
         id: seat.id,
@@ -336,7 +337,7 @@ export function SeatMap({ seats, venueLayout }: SeatMapProps) {
       const res = toggleSeat(item);
       if (!res.success && res.error) showFlash(res.error);
     },
-    [kindOf, toggleSeat],
+    [interactive, kindOf, toggleSeat],
   );
 
   const handleHover = useCallback((seat: SeatData) => {

@@ -127,7 +127,7 @@ export function CinemaShowSelector({
                   setSelectedDate(key);
                   // auto-select first available show when switching dates
                   const showsOnDate = showsByDate.get(key) || [];
-                  const firstAvail = showsOnDate.find((s) => !s.soldOut && new Date(s.startsAt).getTime() > Date.now()) || showsOnDate[0];
+                  const firstAvail = showsOnDate.find((s) => !s.soldOut && new Date(s.startsAt).getTime() > Date.now());
                   if (firstAvail && firstAvail.id !== selectedShowId) {
                     onSelectShow(firstAvail);
                   }

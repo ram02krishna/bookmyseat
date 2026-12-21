@@ -9,6 +9,21 @@ import { sendTicketConfirmationEmail } from './email.service';
 import { redisConnection } from '../redis';
 import { resolvePromoForEvent } from './promo.service';
 
+function bookingRequestHash(params: {
+  eventId: string;
+  showId?: string;
+  seatIds: string[];
+  promoCode?: string;
+}) {
+  const payload = JSON.stringify({
+    eventId: params.eventId,
+    showId: params.showId ?? null,
+    seatIds: [...new Set(params.seatIds)].sort(),
+    promoCode: params.promoCode?.trim().toUpperCase() || null,
+  });
+  return crypto.createHash('sha256').update(payload).digest('hex');
+}
+
 // marks held seats SOLD and issues Ticket rows (used by checkout & webhooks)
 export async function finalizeOrder(orderId: string, seatIds?: string[]) {
   const finalized = await prisma.$transaction(async (tx) => {
@@ -210,6 +225,9 @@ export async function createAndConfirmBooking(params: {
 }) {
   const { eventId, seatIds, userId, showId, idempotencyKey, promoCode } = params;
   const uniqueSeatIds = [...new Set(seatIds)];
+  const idempotencyHash = idempotencyKey
+    ? bookingRequestHash({ eventId, showId, seatIds: uniqueSeatIds, promoCode })
+    : null;
 
   if (uniqueSeatIds.length === 0) {
     throw new AppError(400, 'Please select at least one seat');
@@ -224,6 +242,9 @@ export async function createAndConfirmBooking(params: {
       // only replay idempotency keys for the same user and event
       if (existingOrder.userId !== userId || existingOrder.eventId !== eventId) {
         throw new AppError(409, 'This request was already used. Please try again.');
+      }
+      if (existingOrder.idempotencyHash && existingOrder.idempotencyHash !== idempotencyHash) {
+        throw new AppError(409, 'This request key was used with different booking details.');
       }
       if (existingOrder.status === 'CANCELLED') {
         throw new AppError(409, 'This booking attempt failed earlier. Please try again.');
@@ -297,6 +318,7 @@ export async function createAndConfirmBooking(params: {
         discountCents,
         promoCodeId,
         idempotencyKey: idempotencyKey || null,
+        idempotencyHash,
       },
     });
   } catch (err) {
@@ -304,6 +326,9 @@ export async function createAndConfirmBooking(params: {
     if (idempotencyKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
       const winner = await prisma.order.findUnique({ where: { idempotencyKey } });
       if (winner && winner.userId === userId && winner.eventId === eventId && winner.status !== 'CANCELLED') {
+        if (winner.idempotencyHash && winner.idempotencyHash !== idempotencyHash) {
+          throw new AppError(409, 'This request key was used with different booking details.');
+        }
         return finalizeOrder(winner.id, uniqueSeatIds);
       }
       throw new AppError(409, 'This request was already used. Please try again.');

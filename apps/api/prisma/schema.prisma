@@ -192,6 +192,7 @@ model EventSeat {
   @@index([holdExpiresAt])
   @@index([eventId, heldByUserId])
   @@index([showId, heldByUserId])
+  @@unique([showId, seatId])
 }
 
 model Order {
@@ -208,6 +209,7 @@ model Order {
   promoCodeId    String?
   promoCode      PromoCode?  @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   idempotencyKey String?     @unique
+  idempotencyHash String?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 

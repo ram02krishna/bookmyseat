@@ -56,6 +56,14 @@ export const useCartStore = create<CartState>()(
         const { showId: currentShowId } = get();
         if (currentShowId !== showId) {
           set({ showId, showStartsAt, selectedSeats: [] });
+        } else {
+          const holdExpired =
+            get().heldSeatIds.length > 0 &&
+            !!get().holdExpiresAt &&
+            new Date(get().holdExpiresAt!).getTime() <= Date.now();
+          if (holdExpired) {
+            set({ selectedSeats: [], heldSeatIds: [], holdExpiresAt: null });
+          }
         }
       },
 

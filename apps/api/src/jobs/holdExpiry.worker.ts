@@ -11,7 +11,7 @@ export function startHoldExpiryWorker(): Worker {
   const worker = new Worker<HoldExpiryData>(
     'hold-expiry-queue',
     async (job: Job<HoldExpiryData>) => {
-      const { eventId, seatIds, userId } = job.data;
+      const { eventId, showId, seatIds, userId } = job.data;
       logger.info(`Processing hold expiry job ${job.id} for event ${eventId}`);
 
       if (seatIds.length === 0) return;
@@ -26,6 +26,7 @@ export function startHoldExpiryWorker(): Worker {
           version = version + 1,
           "updatedAt" = NOW()
         WHERE "eventId" = ${eventId}
+          ${showId ? Prisma.sql`AND "showId" = ${showId}` : Prisma.sql``}
           AND "seatId" IN (${Prisma.join(seatIds)})
           AND "heldByUserId" = ${userId}
           AND status = 'HELD'::"SeatStatus"
@@ -52,6 +53,7 @@ export function startHoldExpiryWorker(): Worker {
       const activeSeats = await prisma.eventSeat.findMany({
         where: {
           eventId,
+          ...(showId ? { showId } : {}),
           seatId: { in: seatIds },
           heldByUserId: userId,
           status: 'HELD',

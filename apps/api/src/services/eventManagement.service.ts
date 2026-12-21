@@ -721,11 +721,34 @@ export async function updateEvent(eventId: string, organizerId: string, input: U
 
 export async function deleteEvent(eventId: string, organizerId: string) {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE;
+    `;
     const event = await tx.event.findUnique({
       where: { id: eventId },
       include: { venue: true },
     });
     assertOwner(event, organizerId);
+
+    const sold = await tx.ticket.count({
+      where: { eventSeat: { eventId } },
+    });
+    if (sold > 0) {
+      throw new AppError(
+        409,
+        `${sold} ticket${sold === 1 ? ' is' : 's are'} still held for this event. Cancel the event instead of deleting it.`,
+        { code: 'EVENT_HAS_SALES', soldTickets: sold },
+      );
+    }
+
+    const liveHolds = await tx.eventSeat.count({
+      where: { eventId, status: SeatStatus.HELD, holdExpiresAt: { gt: new Date() } },
+    });
+    if (liveHolds > 0) {
+      throw new AppError(409, 'Customers are holding seats for this event. Try again after the holds expire.', {
+        code: 'EVENT_HAS_HOLDS',
+      });
+    }
 
     await tx.ticket.deleteMany({
       where: {

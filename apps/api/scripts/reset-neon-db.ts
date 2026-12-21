@@ -15,6 +15,9 @@ const prisma = new PrismaClient({
 });
 
 async function main() {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DB_RESET !== 'true') {
+    throw new Error('Refusing to reset a production database. Set ALLOW_DB_RESET=true only for an intentional maintenance reset.');
+  }
   console.log('--- Database Reset ---');
   console.log('Target URL:', process.env.DATABASE_URL ? process.env.DATABASE_URL.replace(/:[^:@]+@/, ':***@') : 'not found');
 
