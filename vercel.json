@@ -3,5 +3,5 @@
   "framework": "nextjs",
   "buildCommand": "pnpm --filter @repo/shared build && pnpm --filter web build",
   "outputDirectory": "apps/web/.next",
-  "installCommand": "pnpm install"
+  "installCommand": "pnpm install --filter web..."
 }

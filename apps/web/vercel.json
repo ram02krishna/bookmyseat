@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "buildCommand": "pnpm --filter @repo/shared build && next build",
-  "installCommand": "pnpm install"
+  "installCommand": "pnpm install --filter web..."
 }
