@@ -504,9 +504,11 @@ organizerRouter.get('/events/:id/stats', async (req: Request, res: Response, nex
       es.status === SeatStatus.HELD && !!es.holdExpiresAt && es.holdExpiresAt.getTime() >= nowMs;
     const held = event.eventSeats.filter(isLiveHold).length;
     const available = totalSeats - sold - held;
-    const revenueCents = event.eventSeats
-      .filter((s) => s.status === SeatStatus.SOLD)
-      .reduce((sum, s) => sum + s.price, 0);
+    const confirmedRevenueAgg = await prisma.order.aggregate({
+      where: { eventId, status: 'CONFIRMED' },
+      _sum: { totalCents: true },
+    });
+    const revenueCents = confirmedRevenueAgg._sum.totalCents ?? 0;
     const occupancyRate = totalSeats > 0 ? Math.round((sold / totalSeats) * 100) : 0;
 
     // Check-in counts
@@ -563,19 +565,32 @@ organizerRouter.get('/events/:id/stats', async (req: Request, res: Response, nex
       take: 10,
     });
 
-    // Show breakdown if any
-    const shows = await prisma.show.findMany({
-      where: { eventId },
-      include: { eventSeats: true },
-      orderBy: { startsAt: 'asc' },
-    });
+    // Show breakdown if any — reuse already-loaded eventSeats and use confirmed order revenue
+    const [shows, orderRevByShow] = await Promise.all([
+      prisma.show.findMany({
+        where: { eventId },
+        orderBy: { startsAt: 'asc' },
+      }),
+      prisma.order.groupBy({
+        by: ['showId'],
+        where: { eventId, status: 'CONFIRMED', showId: { not: null } },
+        _sum: { totalCents: true },
+      }),
+    ]);
+    const showRevenueMap = new Map(orderRevByShow.map((r) => [r.showId!, r._sum.totalCents ?? 0]));
+    const seatsByShow = new Map<string, typeof event.eventSeats>();
+    for (const es of event.eventSeats) {
+      if (!es.showId) continue;
+      const list = seatsByShow.get(es.showId);
+      if (list) list.push(es);
+      else seatsByShow.set(es.showId, [es]);
+    }
     const showStats = shows.map((s) => {
-      const sTotal = s.eventSeats.length;
-      const sSold = s.eventSeats.filter((es) => es.status === SeatStatus.SOLD).length;
-      const sHeld = s.eventSeats.filter(isLiveHold).length;
-      const sRevenue = s.eventSeats
-        .filter((es) => es.status === SeatStatus.SOLD)
-        .reduce((sum, es) => sum + es.price, 0);
+      const seats = seatsByShow.get(s.id) ?? [];
+      const sTotal = seats.length;
+      const sSold = seats.filter((es) => es.status === SeatStatus.SOLD).length;
+      const sHeld = seats.filter(isLiveHold).length;
+      const sRevenue = showRevenueMap.get(s.id) ?? 0;
       return {
         id: s.id,
         startsAt: s.startsAt,

@@ -7,7 +7,18 @@ interface Bucket {
   resetAt: number;
 }
 
-// simple per-process fixed-window limiter (keyed by IP + route)
+const MAX_LOCAL_BUCKETS = 10_000;
+const RATE_LIMIT_LUA = `
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+elseif redis.call('PTTL', KEYS[1]) == -1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+return current
+`;
+
+// simple fixed-window limiter (keyed by IP + route)
 export function rateLimit(options: { windowMs: number; max: number; message?: string }) {
   const localBuckets = new Map<string, Bucket>();
 
@@ -23,10 +34,7 @@ export function rateLimit(options: { windowMs: number; max: number; message?: st
     const redisKey = `rate_limit:${Buffer.from(key).toString('base64url')}`;
 
     try {
-      const count = await redisConnection.incr(redisKey);
-      if (count === 1) {
-        await redisConnection.pexpire(redisKey, options.windowMs);
-      }
+      const count = Number(await redisConnection.eval(RATE_LIMIT_LUA, 1, redisKey, options.windowMs));
       if (count > options.max) {
         return next(new AppError(429, options.message ?? 'Too many attempts. Please wait a moment and try again.'));
       }
@@ -36,6 +44,10 @@ export function rateLimit(options: { windowMs: number; max: number; message?: st
       const now = Date.now();
       const bucket = localBuckets.get(key);
       if (!bucket || bucket.resetAt <= now) {
+        if (!bucket && localBuckets.size >= MAX_LOCAL_BUCKETS) {
+          const oldest = localBuckets.keys().next().value;
+          if (oldest !== undefined) localBuckets.delete(oldest);
+        }
         localBuckets.set(key, { count: 1, resetAt: now + options.windowMs });
         return next();
       }

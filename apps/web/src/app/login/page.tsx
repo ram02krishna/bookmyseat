@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
@@ -126,17 +126,17 @@ function LoginForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, redirectTo, router]);
 
+  const urlMode = searchParams.get('mode');
+  const prevUrlModeRef = useRef(urlMode);
   useEffect(() => {
+    if (prevUrlModeRef.current === urlMode) return;
+    prevUrlModeRef.current = urlMode;
     const nextMode: AuthMode =
-      searchParams.get('mode') === 'register' || searchParams.get('mode') === 'signup'
-        ? 'register'
-        : 'login';
-    if (mode === 'login' || mode === 'register') {
-      setMode(nextMode);
-      setError(null);
-      setInfo(null);
-    }
-  }, [searchParams, mode]);
+      urlMode === 'register' || urlMode === 'signup' ? 'register' : 'login';
+    setMode(nextMode);
+    setError(null);
+    setInfo(null);
+  }, [urlMode]);
 
   useEffect(() => {
     if (countdown <= 0) return;

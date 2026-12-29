@@ -1,14 +1,6 @@
-// mirrors server seat-layout defaults for form capacity previews
-export const MAX_SEATS_PER_EVENT = 2000;
-export const MAX_SEATS_PER_ROW = 50;
+import { MAX_SEATS_PER_EVENT, MAX_SEATS_PER_ROW, autoSeatsPerRow } from '@repo/shared';
 
-export function autoSeatsPerRow(total: number): number {
-  if (total <= 12) return Math.max(1, total);
-  if (total <= 80) return 12;
-  if (total <= 300) return 18;
-  if (total <= 700) return 24;
-  return 28;
-}
+export { MAX_SEATS_PER_EVENT, MAX_SEATS_PER_ROW, autoSeatsPerRow };
 
 export function parseCount(value: string): number | undefined {
   if (!value.trim()) return undefined;

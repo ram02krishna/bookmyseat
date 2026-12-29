@@ -37,7 +37,11 @@ export function errorHandler(
     return res.status(413).json({ error: 'Request body too large' });
   }
 
-  if (err.message.startsWith('Origin ') && err.message.endsWith('not allowed by CORS')) {
+  if (
+    typeof err?.message === 'string' &&
+    err.message.startsWith('Origin ') &&
+    err.message.endsWith('not allowed by CORS')
+  ) {
     return res.status(403).json({ error: 'Origin not allowed' });
   }
 

@@ -202,17 +202,26 @@ authRouter.post(
         return next(new AppError(409, 'Email already registered. Please sign in.'));
       }
 
-      let user = await prisma.user.create({
-        data: {
-          email,
-          passwordHash,
-          role: Role.CUSTOMER,
-        },
-      });
+      let user;
+      try {
+        user = await prisma.user.create({
+          data: {
+            email,
+            passwordHash,
+            role: Role.CUSTOMER,
+          },
+        });
+      } catch (err: any) {
+        if (err?.code === 'P2002') {
+          await redisConnection.del(`reg_otp:${email}`, `reg_otp:${email}:attempts`);
+          return next(new AppError(409, 'Email already registered. Please sign in.'));
+        }
+        throw err;
+      }
       // the email is verified by the code, so a pending invite for it can be used now
       user = await afterSignIn(user);
 
-      await redisConnection.del(`reg_otp:${email}`);
+      await redisConnection.del(`reg_otp:${email}`, `reg_otp:${email}:attempts`);
 
       const token = signToken({
         userId: user.id,
@@ -330,7 +339,7 @@ authRouter.post(
         throw err;
       }
 
-      await redisConnection.del(`pwd_reset:${email}`);
+      await redisConnection.del(`pwd_reset:${email}`, `pwd_reset:${email}:attempts`);
       updatedUser = await afterSignIn(updatedUser);
 
       const token = signToken({

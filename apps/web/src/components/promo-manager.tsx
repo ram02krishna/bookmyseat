@@ -49,12 +49,36 @@ export function PromoManager({ events }: { events: Array<{ id: string; title: st
         throw new Error('Enter a valid discount amount');
       }
       const encodedValue = discountType === 'PERCENT' ? Math.round(val) : Math.round(val * 100);
-      const maxDisc =
-        discountType === 'PERCENT' && maxDiscountRupees.trim()
-          ? Math.round(Number(maxDiscountRupees) * 100)
-          : null;
-      const minOrd = minOrderRupees.trim() ? Math.round(Number(minOrderRupees) * 100) : 0;
-      const uses = maxUses.trim() ? Number(maxUses) : null;
+      if (discountType === 'PERCENT' && encodedValue > 100) {
+        throw new Error('Percentage discount cannot exceed 100%');
+      }
+
+      let maxDisc: number | null = null;
+      if (discountType === 'PERCENT' && maxDiscountRupees.trim()) {
+        const parsedMax = Number(maxDiscountRupees);
+        if (!Number.isFinite(parsedMax) || parsedMax <= 0) {
+          throw new Error('Enter a valid max discount amount');
+        }
+        maxDisc = Math.round(parsedMax * 100);
+      }
+
+      let minOrd = 0;
+      if (minOrderRupees.trim()) {
+        const parsedMin = Number(minOrderRupees);
+        if (!Number.isFinite(parsedMin) || parsedMin < 0) {
+          throw new Error('Enter a valid minimum order amount');
+        }
+        minOrd = Math.round(parsedMin * 100);
+      }
+
+      let uses: number | null = null;
+      if (maxUses.trim()) {
+        const parsedUses = Number(maxUses);
+        if (!Number.isInteger(parsedUses) || parsedUses < 1) {
+          throw new Error('Usage limit must be a whole number of at least 1');
+        }
+        uses = parsedUses;
+      }
 
       return apiFetch('/api/organizer/promos', {
         method: 'POST',

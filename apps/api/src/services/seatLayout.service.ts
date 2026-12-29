@@ -1,4 +1,4 @@
-import { MAX_SEATS_PER_EVENT, MAX_SEATS_PER_ROW } from '@repo/shared';
+import { MAX_SEATS_PER_EVENT, MAX_SEATS_PER_ROW, autoSeatsPerRow } from '@repo/shared';
 import type { VenueType } from '@repo/shared';
 import { AppError } from '../errors';
 import { getVenueTemplate } from './venueTemplates.service';
@@ -88,13 +88,7 @@ export function seatY(cfg: SeatGridConfig, baseY: number, x: number): number {
   return Math.round(baseY + Math.pow(ratio, 1.8) * CURVE_SAG);
 }
 
-export function autoSeatsPerRow(total: number): number {
-  if (total <= 12) return Math.max(1, total);
-  if (total <= 80) return 12;
-  if (total <= 300) return 18;
-  if (total <= 700) return 24;
-  return 28;
-}
+export { autoSeatsPerRow };
 
 export function resolveTierCounts(total: number, vip?: number, premium?: number) {
   if (vip !== undefined && premium !== undefined && vip + premium > total) {

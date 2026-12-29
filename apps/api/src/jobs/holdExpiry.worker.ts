@@ -68,7 +68,7 @@ export function startHoldExpiryWorker(): Worker {
         );
         const delayMs = Math.max(1000, earliestExpiry - Date.now());
         await scheduleHoldExpiry(
-          { eventId, seatIds: activeSeats.map((seat) => seat.seatId), userId },
+          { eventId, showId, seatIds: activeSeats.map((seat) => seat.seatId), userId },
           delayMs,
         );
       }

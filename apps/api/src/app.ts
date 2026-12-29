@@ -34,21 +34,16 @@ app.use(
 );
 
 app.use(compression());
-app.use(express.json({ limit: '100kb' }));
-app.use(cookieParser());
-app.use(attachUser);
-
-// Request logging
-app.use((req, res, next) => {
-  const start = Date.now();
-  res.on('finish', () => {
-    const duration = Date.now() - start;
-    logger.info(`${req.method} ${req.originalUrl} ${res.statusCode} - ${duration}ms`);
-  });
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   next();
 });
+app.use(express.json({ limit: '100kb' }));
+app.use(cookieParser());
 
-// Health check (supports ?deep=true for DB and Redis status)
+// Health check (before auth so polls carrying cookies skip JWT verification)
 app.get('/health', async (req, res) => {
   const isDeep = req.query.deep === 'true';
   let dbStatus = 'ok';
@@ -75,6 +70,18 @@ app.get('/health', async (req, res) => {
     ...(isDeep ? { db: dbStatus, redis: redisStatus } : {}),
   };
   res.status(isHealthy ? 200 : 503).json(data);
+});
+
+app.use(attachUser);
+
+// Request logging
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    logger.info(`${req.method} ${req.originalUrl} ${res.statusCode} - ${duration}ms`);
+  });
+  next();
 });
 
 // Routes

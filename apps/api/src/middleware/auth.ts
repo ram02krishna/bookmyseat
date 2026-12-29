@@ -24,7 +24,12 @@ export function signToken(payload: TokenPayload): string {
 }
 
 export function attachUser(req: Request, _res: Response, next: NextFunction) {
-  const token = req.cookies?.token || req.headers.authorization?.replace('Bearer ', '');
+  const authHeader = req.headers.authorization;
+  const bearerToken =
+    authHeader && /^Bearer\s+/i.test(authHeader)
+      ? authHeader.replace(/^Bearer\s+/i, '').trim()
+      : undefined;
+  const token = req.cookies?.token || bearerToken;
 
   if (!token) {
     return next();
@@ -39,11 +44,11 @@ export function attachUser(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
-// refresh role from DB so stale JWT claims don't stick around
+// refresh role and email from DB so stale JWT claims don't stick around
 async function loadCurrentUser(req: Request, res: Response) {
   const user = await prisma.user.findUnique({
     where: { id: req.user!.userId },
-    select: { id: true, role: true },
+    select: { id: true, email: true, role: true },
   });
 
   if (!user) {
@@ -58,6 +63,7 @@ async function loadCurrentUser(req: Request, res: Response) {
   }
 
   req.user!.role = user.role;
+  req.user!.email = user.email;
   return user;
 }
 

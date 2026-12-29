@@ -269,6 +269,9 @@ eventsRouter.get('/:id/seats', async (req: Request, res: Response, next: NextFun
     const showsWithStats = withShowStats(shows, now);
 
     let activeShowId = requestedShowId;
+    if (activeShowId && !showsWithStats.some((s) => s.id === activeShowId)) {
+      return next(new AppError(404, 'Show not found'));
+    }
     if (!activeShowId && showsWithStats.length > 0) {
       // Pick first upcoming show chronologically, or earliest show
       const upcoming = showsWithStats.find((s) => new Date(s.startsAt).getTime() > Date.now());

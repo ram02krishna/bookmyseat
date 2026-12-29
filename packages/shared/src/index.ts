@@ -63,6 +63,14 @@ export const MAX_SEATS_PER_ROW = 50;
 export const PRICING_TIERS = ['VIP', 'PREMIUM', 'STANDARD'] as const;
 export type PricingTier = (typeof PRICING_TIERS)[number];
 
+export function autoSeatsPerRow(total: number): number {
+  if (total <= 12) return Math.max(1, total);
+  if (total <= 80) return 12;
+  if (total <= 300) return 18;
+  if (total <= 700) return 24;
+  return 28;
+}
+
 const seatCountSchema = z
   .number({ invalid_type_error: 'Total seats must be a number' })
   .int('Total seats must be a whole number')
