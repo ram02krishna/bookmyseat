@@ -169,7 +169,7 @@ An organizer can switch on **Live QR codes** for an event (when creating it, or 
 ## Repository Structure
 
 ```
-seat-lock/
+bookmyseat/
 ├── apps/
 │   ├── api/                      # Express backend
 │   │   ├── prisma/               # schema.prisma, migrations/, seed.ts
@@ -207,8 +207,8 @@ Pick one of the three setups. All of them end with the app at **http://localhost
 You need a PostgreSQL database and a Redis instance (e.g. running via Docker, or cloud providers such as Neon PostgreSQL and Upstash Redis).
 
 ```bash
-git clone https://github.com/ram02krishna/seat-lock.git
-cd seat-lock
+git clone https://github.com/ram02krishna/bookmyseat.git
+cd bookmyseat
 pnpm install                 # also generates the Prisma client
 cp .env.example .env
 ```
@@ -232,8 +232,8 @@ To run only one side: `pnpm dev:api` or `pnpm dev:web`.
 ### Option 2 - Docker for PostgreSQL and Redis, apps on your machine
 
 ```bash
-git clone https://github.com/ram02krishna/seat-lock.git
-cd seat-lock
+git clone https://github.com/ram02krishna/bookmyseat.git
+cd bookmyseat
 pnpm install
 cp .env.example .env         # the defaults already match the Docker containers
 docker compose up -d         # PostgreSQL on :5433, Redis on :6379   (or: pnpm docker:infra)
@@ -247,8 +247,8 @@ pnpm dev
 No Node.js or pnpm needed on your machine.
 
 ```bash
-git clone https://github.com/ram02krishna/seat-lock.git
-cd seat-lock
+git clone https://github.com/ram02krishna/bookmyseat.git
+cd bookmyseat
 docker compose --profile app up -d --build     # or: pnpm docker:full
 docker compose --profile seed run --rm seed    # demo data, run once the API is up (or: pnpm docker:seed)
 ```
