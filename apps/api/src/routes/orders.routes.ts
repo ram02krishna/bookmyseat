@@ -9,6 +9,7 @@ import { resolvePromoForEvent } from '../services/promo.service';
 import { redisConnection } from '../redis';
 import { TransferStatus } from '@prisma/client';
 import { MAX_TRANSFERS_PER_TICKET } from '../services/ticketTransfer.service';
+import { parsePagination } from '../lib/pagination';
 
 export const ordersRouter = Router();
 
@@ -84,11 +85,12 @@ async function getOrGenerateQrDataUrl(qrToken: string): Promise<string> {
   return dataUrl;
 }
 
-// Get the tickets I hold right now, grouped by the order they came from.
+// Get the tickets I hold right now, grouped by the order they came from (supports optional ?limit=&offset=).
 // That includes tickets other people sent me, and leaves out the ones I sent away.
 ordersRouter.get('/my-tickets', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = req.user!.userId;
+    const { limit, offset } = parsePagination(req.query as Record<string, unknown>);
 
     const tickets = await prisma.ticket.findMany({
       where: { ownerId: userId, order: { status: 'CONFIRMED' } },
@@ -168,7 +170,22 @@ ordersRouter.get('/my-tickets', requireAuth, async (req: Request, res: Response,
       }
     }
 
-    res.status(200).json({ orders: [...groups.values()] });
+    const allOrders = [...groups.values()];
+    const orders = limit !== undefined ? allOrders.slice(offset, offset + limit) : allOrders;
+
+    res.status(200).json({
+      orders,
+      ...(limit !== undefined
+        ? {
+            pagination: {
+              total: allOrders.length,
+              limit,
+              offset,
+              hasMore: offset + orders.length < allOrders.length,
+            },
+          }
+        : {}),
+    });
   } catch (err) {
     next(err);
   }

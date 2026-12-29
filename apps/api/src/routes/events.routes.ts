@@ -8,6 +8,7 @@ import { requireAuth } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
 import { broadcastSeatsHeld, broadcastSeatsReleased } from '../socket';
 import { redisConnection } from '../redis';
+import { parsePagination } from '../lib/pagination';
 
 export const eventsRouter = Router();
 
@@ -39,35 +40,44 @@ function withShowStats(shows: ShowWithSeats[], now: Date) {
   });
 }
 
-// Public: List all published events (cached with micro-TTL)
-eventsRouter.get('/', async (_req: Request, res: Response, next: NextFunction) => {
+// Public: List all published events (cached with micro-TTL; supports optional ?limit=&offset=)
+eventsRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const cached = await redisConnection.get(CACHE_KEY_PUBLISHED_EVENTS).catch(() => null);
+    const { limit, offset } = parsePagination(req.query as Record<string, unknown>);
+    const cached =
+      limit === undefined && offset === 0
+        ? await redisConnection.get(CACHE_KEY_PUBLISHED_EVENTS).catch(() => null)
+        : null;
     if (cached) {
       return res.status(200).json(JSON.parse(cached));
     }
 
     // hide started events unless they still have upcoming showtimes
     const now = new Date();
-    const events = await prisma.event.findMany({
-      where: {
-        status: 'PUBLISHED',
-        OR: [
-          { startsAt: { gt: now } },
-          { shows: { some: { startsAt: { gt: now } } } },
-        ],
-      },
-      include: {
-        venue: {
-          select: { id: true, name: true, layout: true },
+    const where: Prisma.EventWhereInput = {
+      status: 'PUBLISHED',
+      OR: [
+        { startsAt: { gt: now } },
+        { shows: { some: { startsAt: { gt: now } } } },
+      ],
+    };
+    const [events, total] = await Promise.all([
+      prisma.event.findMany({
+        where,
+        include: {
+          venue: {
+            select: { id: true, name: true, layout: true },
+          },
+          shows: {
+            where: { startsAt: { gt: now } },
+            orderBy: { startsAt: 'asc' },
+          },
         },
-        shows: {
-          where: { startsAt: { gt: now } },
-          orderBy: { startsAt: 'asc' },
-        },
-      },
-      orderBy: { startsAt: 'asc' },
-    });
+        orderBy: { startsAt: 'asc' },
+        ...(limit !== undefined ? { take: limit, skip: offset } : {}),
+      }),
+      limit !== undefined ? prisma.event.count({ where }) : Promise.resolve(0),
+    ]);
 
     // aggregate seat counts and min price in SQL, skipping past shows and expired holds
     const eventIds = events.map((e) => e.id);
@@ -112,10 +122,17 @@ eventsRouter.get('/', async (_req: Request, res: Response, next: NextFunction) =
       };
     });
 
-    const responsePayload = { events: eventsWithStats };
-    await redisConnection
-      .set(CACHE_KEY_PUBLISHED_EVENTS, JSON.stringify(responsePayload), 'EX', 5)
-      .catch(() => null);
+    const responsePayload = {
+      events: eventsWithStats,
+      ...(limit !== undefined
+        ? { pagination: { total, limit, offset, hasMore: offset + eventsWithStats.length < total } }
+        : {}),
+    };
+    if (limit === undefined && offset === 0) {
+      await redisConnection
+        .set(CACHE_KEY_PUBLISHED_EVENTS, JSON.stringify(responsePayload), 'EX', 5)
+        .catch(() => null);
+    }
 
     res.status(200).json(responsePayload);
   } catch (err) {

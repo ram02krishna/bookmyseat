@@ -33,7 +33,7 @@ app.use(
   })
 );
 
-app.use(compression());
+app.use(compression() as unknown as express.RequestHandler);
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');

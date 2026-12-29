@@ -1,9 +1,13 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { logger } from './logger';
 import { isOriginAllowed } from './cors';
+import { redisConnection } from './redis';
 
 let io: Server | null = null;
+let pubClient: ReturnType<typeof redisConnection.duplicate> | null = null;
+let subClient: ReturnType<typeof redisConnection.duplicate> | null = null;
 
 export function initSocket(httpServer: HttpServer): Server {
   io = new Server(httpServer, {
@@ -18,6 +22,18 @@ export function initSocket(httpServer: HttpServer): Server {
       credentials: true,
     },
   });
+
+  // Wire Redis pub/sub adapter so room broadcasts span multiple API instances
+  try {
+    pubClient = redisConnection.duplicate();
+    subClient = redisConnection.duplicate();
+    pubClient.on('error', (err: any) => logger.warn({ msg: err?.message }, 'Socket.IO Redis pub error'));
+    subClient.on('error', (err: any) => logger.warn({ msg: err?.message }, 'Socket.IO Redis sub error'));
+    io.adapter(createAdapter(pubClient, subClient));
+    logger.info('Socket.IO Redis adapter enabled');
+  } catch (err: any) {
+    logger.warn({ msg: err?.message }, 'Socket.IO Redis adapter disabled (using in-memory adapter)');
+  }
 
   io.on('connection', (socket: Socket) => {
     logger.info(`Client connected to socket: ${socket.id}`);
@@ -42,6 +58,15 @@ export function initSocket(httpServer: HttpServer): Server {
   });
 
   return io;
+}
+
+export async function closeSocketAdapter(): Promise<void> {
+  await Promise.all([
+    pubClient?.quit().catch(() => null),
+    subClient?.quit().catch(() => null),
+  ]);
+  pubClient = null;
+  subClient = null;
 }
 
 export function getIO(): Server {

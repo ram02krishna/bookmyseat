@@ -2,7 +2,7 @@ import http from 'http';
 import { app } from './app';
 import { config } from './config';
 import { logger } from './logger';
-import { initSocket } from './socket';
+import { initSocket, closeSocketAdapter } from './socket';
 import { startHoldExpiryWorker } from './jobs/holdExpiry.worker';
 import { startPeriodicCleanup } from './jobs/cleanup.job';
 import { redisConnection } from './redis';
@@ -44,8 +44,9 @@ async function shutdown() {
     await worker.close().catch(() => null);
   }
 
-  // drain ws connections first, then close the HTTP server
+  // drain ws connections first, then close Redis adapter clients and HTTP server
   io.close(async () => {
+    await closeSocketAdapter();
     await redisConnection.quit().catch(() => null);
     await prisma.$disconnect().catch(() => null);
     logger.info('Server closed');
