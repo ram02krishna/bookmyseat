@@ -43,6 +43,11 @@ app.use((_req, res, next) => {
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 
+// Root probe (tiny 200 response for uptime monitors hitting "/")
+app.get('/', (_req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
+
 // Health check (before auth so polls carrying cookies skip JWT verification)
 app.get('/health', async (req, res) => {
   const isDeep = req.query.deep === 'true';
